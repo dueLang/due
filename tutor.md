@@ -1,21 +1,21 @@
 # A Tutorial on Due
 
-## eXReNewVer 0.5
+## eXtReNewVer 0.6
 
 > **How to read this tutorial**
 >
-> - The chapters run from the simplest programs to the most delicate parts of the language. Each chapter assumes the ones before it.
+> - The chapters start with the simplest programs and end with the most delicate parts of the language. Each chapter assumes the ones before it.
 > - Each chapter is a separate module. Within a chapter, the listings build on each other and their names do not clash.
-> - A line of the form `; [f 5] ⇒ 5` is a comment. It shows the value of the expression `[f 5]` when it is evaluated after the module's definitions, in the same way the acceptance experiments of the Specification do. Because these lines are comments, every listing remains a valid program.
+> - A line of the form `; [f 5] ⇒ 5` is a comment. It gives the value of `[f 5]` when it is evaluated after the module's definitions, as the acceptance experiments of the Specification do. In a module that uses a top-level splice, the value is the one in the run of the expanded module. These lines are comments, so every listing is still a valid program.
 > - A listing marked **(alone)** is meant to be compiled or run by itself, because it ends in an error.
-> - References such as (Rs8) or (C13) point to the *Due Language Specification 0.5*. The tutorial adds no rules. Where the two disagree, the Specification is right.
-> - **※** marks something that belongs to the type and effect rules. These are not yet frozen. The tutorial uses only the type names the Specification itself uses: `Int`, `Bool`, `Syntax`, `[List Syntax]`, `[Ref T]`, `[-> A B]`.
+> - References such as (Rs8) or (C13) point to the *Due Language Specification 0.6*. The tutorial adds no rules. Where the two disagree, the Specification wins.
+> - **※** marks something that belongs to the type and effect rules, which are not yet frozen. The tutorial uses only the type names the Specification itself uses: `Int`, `Bool`, `String`, `Syntax`, `[List Syntax]`, `[Ref T]`, `[-> A B]`.
 
 ---
 
 ## Chapter 1: Reading Due text
 
-All program text in Due is made of brackets, atoms and comments.
+All Due program text is made of brackets, atoms and comments.
 
 ```
 ; A comment runs from a semicolon to the end of the line.
@@ -34,7 +34,7 @@ The reader turns text into Syntax values (Rd1–Rd5):
 | `n:` | a Label holding the identifier `n` |
 | any other word | an identifier |
 
-The reader applies two rules to identifiers:
+Two rules govern identifiers:
 
 1. **Keywords are fixed.** The texts `def fn match case quote template unquote splice ref` always read as keywords, whatever the program around them defines. Nothing else is a keyword.
 2. **A word is one identifier.** `List.map`, `is-even` and `+` are each one identifier. The dot in `List.map` does not mean a path.
@@ -55,9 +55,9 @@ The reader looks at the text and nothing else (A2). It does not know which names
 
 `[def x e]` gives the name `x` to the value of `e`.
 
-A Form whose head is not a keyword is an **application**. `[+ a 2]` applies the function `+` to `a` and `2`. The head is evaluated first, then the arguments from left to right, and then the call is made (Ev5).
+A Form whose head is not a keyword is an **application**. `[+ a 2]` applies the function `+` to `a` and `2`. Evaluation goes in this order: the head, then the arguments from left to right, then the call (Ev5).
 
-The functions `+`, `-`, `*` and `=` come from the **Prelude**, which is the outermost scope. They are ordinary names, not part of the syntax.
+`+`, `-`, `*`, `=`, `list`, `deref` and `resolve` come from the **Prelude**, which is the outermost scope. They are ordinary names, not part of the syntax.
 
 `=` compares integers, booleans and strings by value:
 
@@ -66,7 +66,7 @@ The functions `+`, `-`, `*` and `=` come from the **Prelude**, which is the oute
 ; [= "a" "b"]  ⇒ false
 ```
 
-Chapters 8, 13 and 16 show what `=` does on Syntax, on Refs and on BindingIds.
+Chapters 8, 13–14 and 16 show what `=` does on Syntax, on Refs and on BindingIds.
 
 ---
 
@@ -89,11 +89,11 @@ The form is `[fn [ℓ₁ T₁ ℓ₂ T₂ …] R body…]`:
 - `R` is the return type ※.
 - What follows is the **body**.
 
-A function with no parameters has the empty list `[]`, and it is called as `[seven]`.
+A function with no parameters has the empty list `[]` and is called as `[seven]`.
 
 ### 3.2 Bodies
 
-A body is a sequence of `def`s and expressions in any order, and **its last element must be an expression**. The value of the body is the value of that last expression (Ev8).
+A body is a sequence of `def`s and expressions in any order. **Its last element must be an expression**, and its value is the value of the body (Ev8).
 
 ```
 [def sum-sq [fn [a: Int b: Int] Int
@@ -103,18 +103,18 @@ A body is a sequence of `def`s and expressions in any order, and **its last elem
 ; [sum-sq 3 4] ⇒ 25
 ```
 
-Breaking either of these rules is a static error:
+Breaking either rule is a static error:
 
 ```
-[def bad1 [fn [] Int [def x 1]]]           ; (alone) E-B1: last element is not an expression
+[def bad1 [fn [] Int [def x 1]]]             ; (alone) E-B1: last element is not an expression
 [def bad2 [fn [n: Int] Int [+ [def m n] 1]]] ; (alone) E-N5: def not at the top level of a body
 ```
 
-A `def` may appear only as a direct element of a body. It cannot appear inside an argument or any other expression.
+A `def` may appear only as a direct element of a body or of a module. It cannot appear inside an argument or any other expression.
 
 ### 3.3 Closures
 
-The value of an `fn` is a closure. It captures the environment in which it was evaluated, and a call always starts from that environment, never from the caller's (Ev4).
+The value of an `fn` is a closure. It captures the environment in which it was evaluated. A call always starts from that environment, never from the caller's (Ev4).
 
 ```
 [def adder [fn [n: Int] [-> Int Int] [fn [k: Int] Int [+ k n]]]]
@@ -132,21 +132,21 @@ The value of an `fn` is a closure. It captures the environment in which it was e
 
 ### 4.1 Where scopes come from
 
-Only five structures set up a scope (§6.1):
+Only five kinds of structure set up a scope (§6.1):
 
 | Structure | Names it binds |
 |---|---|
 | Prelude | the standard library names |
-| Module | the names of its top-level `def`s |
-| `fn` | its parameters, and the names of its body's top-level `def`s, in **one** scope |
-| `case` | its pattern variables, and the names of its body's top-level `def`s, in **one** scope |
+| Module | the names of its `def`s, one scope per segment (Chapter 18; a module without top-level splices has one segment) |
+| `fn` | its parameters and the names of its body's top-level `def`s, all in **one** scope |
+| `case` | its pattern variables and the names of its body's top-level `def`s, all in **one** scope |
 | `template` | the fragment scope (Chapter 11) |
 
-Nothing else sets up a scope. Note in particular that an `fn`'s parameters and its local `def`s share one scope. They are not two scopes, one inside the other.
+Nothing else sets up a scope. In particular, an `fn`'s parameters and its local `def`s share one scope. They are not two scopes, one inside the other.
 
 ### 4.2 All names of a scope are visible at once
 
-Resolution makes two passes over each scope (Rs0). The first pass collects every binder. The second resolves everything else. So **the order of definitions does not matter for reference**:
+Resolution makes two passes over each scope (Rs0). The first collects every binder, and the second resolves everything else. So **the order of definitions does not matter for reference**:
 
 ```
 [def is-even [fn [n: Int] Bool [match n [case 0 true]  [case _ [is-odd  [- n 1]]]]]]
@@ -164,7 +164,7 @@ Resolution makes two passes over each scope (Rs0). The first pass collects every
 ; [p 3] ⇒ 6
 ```
 
-Order does matter for *reading* values. That is the subject of Chapter 5.
+Order does matter for *reading* values (Chapter 5), and for the splice barrier (Chapter 18).
 
 ### 4.3 Shadowing and duplicates
 
@@ -185,7 +185,7 @@ An inner scope may reuse a name from an outer one:
 **One** scope may not bind the same name twice (E-N2):
 
 ```
-[def a 1] [def a 2]                    ; (alone) E-N2
+[def a 1] [def a 2]                     ; (alone) E-N2
 [def bad [fn [n: Int] Int [def n 0] n]] ; (alone) E-N2: parameter and local def share one scope
 ```
 
@@ -206,12 +206,14 @@ A keyword can never be used as a name, either as a binder or as a reference (E-N
 
 ### 4.5 A known limitation
 
-Once a Prelude name has been shadowed, there is no way to reach the original inside that scope (C9). Due 0.5 has no paths or qualified names.
+Once a Prelude name has been shadowed, the original cannot be reached *by text* inside that scope (C9). Due 0.6 has no paths or qualified names.
 
 ```
 [def weird [fn [+: Int] Int +]]    ; inside weird, + is the parameter
 ; [weird 3] ⇒ 3
 ```
+
+Syntax made by `template` before the shadowing still refers to the original. Chapter 19 shows where this matters.
 
 ---
 
@@ -219,11 +221,14 @@ Once a Prelude name has been shadowed, there is no way to reach the original ins
 
 ### 5.1 The rule
 
-The elements of a body are evaluated in the order they are written. When a scope is entered, a cell is made for each `def`, and each cell starts out `uninit`. The `def` fills its cell when it is evaluated (Ev1, Ev2). Reading a cell that is still `uninit` is an error. It never gives a valid value (Ev3).
+The elements of a body are evaluated in the order they are written.
+- When a scope is entered, a cell is made for each `def`, and each cell starts out `uninit`.
+- The `def` fills its cell when it is evaluated (Ev1, Ev2).
+- Reading a cell that is still `uninit` is an error. It never gives a valid value (Ev3).
 
 ### 5.2 What the compiler checks
 
-The compiler computes which references an initialiser **reads directly** (Rs11). Mentioning a name inside an `fn` body is not a direct read, because the body has not run yet. Then:
+The compiler works out which references an initialiser **reads directly** (Rs11). Mentioning a name inside an `fn` body is not a direct read, because the body has not run yet. The check is:
 
 > **An initialiser may not directly read its own definition or any later definition in the same scope (E-N4).**
 
@@ -242,7 +247,7 @@ The compiler computes which references an initialiser **reads directly** (Rs11).
 
 ### 5.3 What only the run can find
 
-Some reads are hidden behind a call, and the compiler cannot see them. The run catches them instead:
+Some reads are hidden behind a call, where the compiler cannot see them. The run catches them instead:
 
 ```
 [def get [fn [] Int c]]
@@ -270,7 +275,7 @@ Some reads are hidden behind a call, and the compiler cannot see them. The run c
 ; [classify 9] ⇒ 300
 ```
 
-The branches are tried in order, and the first that matches is taken (Ev6). If no branch matches, evaluation stops with `no-match`:
+The branches are tried in order, and the first that matches is taken (Ev6). If none matches, evaluation stops with `no-match`:
 
 ```
 [def partial [match 3 [case 0 1]]]   ; (alone) run time: no-match
@@ -293,16 +298,16 @@ The branches are tried in order, and the first that matches is taken (Ev6). If n
 
 ### 6.3 Rules for patterns
 
-- **`_` belongs to patterns only.** A bare `_` anywhere else is E-N6: `[def w _]` **(alone)** is E-N6.
+- **`_` belongs to patterns only.** A bare `_` anywhere else is E-N6. For example, `[def w _]` **(alone)** is E-N6.
 - **No duplicate pattern variables.** A pattern may not use the same variable twice (E-P1).
-- **The case scope.** Each `case` sets up one scope, holding its pattern variables and the names of its body's top-level `def`s. So `[case k [def k 0] k]` is E-N2.
+- **The case scope.** Each `case` sets up one scope. It holds the pattern variables and the names of the body's top-level `def`s, so `[case k [def k 0] k]` is E-N2.
 - **Patterns cannot see their own variables.** The pattern is processed in the environment *outside* the case (Rs6). Chapter 12 shows why this matters.
 
 ---
 
 ## Chapter 7: Recursion and activations
 
-Every time a scope is entered (a function call, a case branch, the module), **fresh cells** are allocated for all of its binders (Ev1). This is what keeps recursive calls apart:
+Each time a scope is entered (a function call, a case branch, a module segment), **fresh cells** are allocated for all its binders (Ev1). This keeps recursive calls apart:
 
 ```
 [def fact [fn [n: Int] Int
@@ -313,14 +318,14 @@ Every time a scope is entered (a function call, a case branch, the module), **fr
 ; [fact 5] ⇒ 120
 ```
 
-The reader should look closely at `[* [fact [- m 1]] m]`. The recursive call runs *before* the final `m` is read. If all calls shared one cell for `m`, the innermost call would leave `0` in it, and the result would be `0`. Each call has its own `m`, so the result is `120` (C12, I12).
+Look at `[* [fact [- m 1]] m]`. The recursive call runs *before* the final `m` is read. If all calls shared one cell for `m`, the innermost call would leave `0` in it, and the result would be `0`. Each call has its own `m`, so the result is `120` (C12, I12).
 
-Two terms will be used from here on:
+From here on, two terms are used:
 
-- a **definition** is a binder in the source. Its identity is called β.
-- an **activation** is one entry into a scope at run time. It gives each definition of that scope one cell.
+- A **definition** is a binder in the source. Its identity is called β.
+- An **activation** is one entry into a scope at run time. It gives each definition of that scope one cell.
 
-One definition, many activations. Chapter 13 builds on this distinction.
+One definition can have many activations. Chapter 13 builds on this distinction.
 
 ---
 
@@ -357,7 +362,7 @@ Every identifier in Syntax is in one of three states:
 
 ### 8.3 Equality on Syntax
 
-`=` on Syntax compares structure and identifier state. Spans and node IDs are ignored (A8).
+`=` on Syntax compares structure and identifier states. Spans and node IDs are ignored (A8).
 
 ```
 ; [= [quote [f 1]] [quote [f 1]]]  ⇒ true
@@ -367,11 +372,11 @@ Every identifier in Syntax is in one of three states:
 ; [= [quote g] [Sym "g"]]          ⇒ true
 ```
 
-`[Sym "t"]` builds an identifier by the reader's rule. So `[Sym "fn"]` is a Keyword, and `[Sym "g"]` is Unbound (§19).
+`[Sym "t"]` builds an identifier by the reader's rule. So `[Sym "fn"]` is a Keyword, and `[Sym "g"]` is Unbound (§20).
 
-### 8.4 Syntax is not run
+### 8.4 Building Syntax never runs it
 
-Due 0.5 never evaluates Syntax. A quoted program is data and remains data (§0). This rule holds throughout the tutorial.
+A quoted program is data. Building it, storing it or matching it runs nothing. Syntax becomes part of a program in **exactly one way**: a top-level splice inserts generated declarations into the module, and they are then compiled like written source (A10, Chapter 18). Nothing runs Syntax at run time.
 
 ---
 
@@ -379,7 +384,7 @@ Due 0.5 never evaluates Syntax. A quoted program is data and remains data (§0).
 
 ### 9.1 `unquote`
 
-The parts of a quotation that vary are written as holes. `[unquote e]` evaluates `e`, which must give Syntax, and inserts the result as is (Q4):
+The parts of a quotation that vary are written as holes. `[unquote e]` evaluates `e` and inserts **one node** (Q4):
 
 ```
 [def call-of [fn [h: Syntax a: Syntax] Syntax
@@ -387,22 +392,49 @@ The parts of a quotation that vary are written as holes. `[unquote e]` evaluates
 ; [= [call-of [quote g] [quote 1]] [quote [g 1]]] ⇒ true
 ```
 
-The hole's expression is ordinary code. It is resolved in the surrounding environment, and in this example it refers to the parameters `h` and `a`.
+The expression in a hole is ordinary code. It is resolved in the surrounding environment, and here it refers to the parameters `h` and `a`.
+
+What is inserted depends on the type of `e`:
+
+| Type of `e` | Inserted node |
+|---|---|
+| `Syntax` | the Syntax itself, unchanged, with every identifier keeping its state and binding |
+| `Int`, `Bool`, `String` | a new literal node holding that value |
+| anything else | type error ※ |
+
+```
+[def num 7]
+; [= [quote [f [unquote num]]] [quote [f 7]]]          ⇒ true
+; [= [quote [f [unquote "[+ 1 2]"]]] [quote [f "[+ 1 2]"]]] ⇒ true
+```
+
+The second line matters: **a string is never code** (C25). It is inserted as a string literal and is never read or parsed.
 
 ### 9.2 `splice`
 
-`[splice e]` evaluates `e`, which must give a `[List Syntax]`, and inserts the elements in order (Q5). In this tutorial such lists always come from splice patterns (Chapter 10), because list construction belongs to the Prelude ※.
+`[splice e]` inserts **zero or more sibling nodes**. `e` must have type `[List Syntax]`, and its elements are inserted in order (Q5). The Prelude function `list` builds such lists:
+
+```
+[def args [list [quote 1] [quote 2]]]
+[def none [list]]
+; [= [quote [g [splice args]]] [quote [g 1 2]]] ⇒ true
+; [= [quote [g [splice none]]] [quote [g]]]     ⇒ true
+```
+
+The syntax tells you how many nodes a hole produces: `unquote` gives one, `splice` gives any number. You never need to look up a type to know (A5).
 
 ### 9.3 Rules for holes
 
 | Rule | Example | Result |
 |---|---|---|
-| An unquote hole needs Syntax | `[quote [f [unquote 1]]]` | type error ※; write `[quote [f 1]]` |
-| Holes are evaluated left to right | — | Q6 |
-| A hole outside a quotation | `[unquote x]` alone | E-Q1 |
-| No quotation inside a quotation | — | E-Q2 (Q7) |
+| unquote takes Syntax, Int, Bool or String | `[quote [f [unquote [fn [] Int 1]]]]` | type error ※ |
+| splice takes exactly `[List Syntax]` | `[quote [f [splice [list 1 2]]]]` | type error ※; convert to Syntax first |
+| a splice hole must be an element of a Form | `[quote [splice args]]` | E-Q4 |
+| holes are evaluated left to right | — | Q6 |
+| a hole outside a quotation | `[unquote x]` in a body | E-Q1 (the one exception is Chapter 18) |
+| no quotation inside a quotation | — | E-Q2 (Q7) |
 
-*Note.* To keep well clear of Q7, this tutorial never writes a quotation inside a hole of another quotation. If one is needed, give the inner one a name with `def` first and put the name in the hole.
+*Note.* To stay well clear of Q7, this tutorial never writes a quotation inside a hole of another quotation. If you need one, name the inner one with `def` first and put the name in the hole.
 
 ---
 
@@ -445,29 +477,31 @@ The last row is a common trap:
 ### 10.2 Using splice
 
 ```
-[def to-list [fn [s: Syntax] Syntax
+[def to-vec [fn [s: Syntax] Syntax
   [match s
-    [case [quote [call [splice args]]] [quote [list [splice args]]]]
+    [case [quote [call [splice xs]]] [quote [vec [splice xs]]]]
     [case _ s]]]]
-; [= [to-list [quote [call 1 2 3]]] [quote [list 1 2 3]]] ⇒ true
+; [= [to-vec [quote [call 1 2 3]]] [quote [vec 1 2 3]]] ⇒ true
 
 [def last-arg [fn [s: Syntax] Syntax
   [match s
-    [case [quote [call [unquote h] [splice mid] [unquote z]]] z]
+    [case [quote [call [unquote hd] [splice mid] [unquote z]]] z]
     [case _ s]]]]
 ; [= [last-arg [quote [call 1 2 3]]] [quote 3]] ⇒ true
 ```
 
-Each level of a Form may contain **at most one** splice (E-Q3). Otherwise the split would not be unique. Splices at different levels are allowed.
+Each level of a Form may contain **at most one** splice (E-Q3), so that the split is unique. Splices at different levels are allowed.
 
 ```
 [case [quote [f [splice a] [splice b]]] a]      ; (alone) E-Q3
 [case [quote [f [unquote x] [unquote x]]] x]    ; (alone) E-P1
 ```
 
+The pattern `[quote [[splice xs]]]` matches any Form and binds all of its elements. Chapter 20 relies on it.
+
 ### 10.3 A quote pattern asks only for what it states
 
-A quote pattern's identifiers are Unbound. Matching an Unbound identifier requires only that the text be equal. The target may be Unbound, or it may be Bound (S4, row one). So a quote pattern matches Syntax from any origin (C3):
+A quote pattern's identifiers are Unbound. Matching an Unbound identifier requires only equal text, whether the target is Unbound or Bound (S4, row one). So a quote pattern matches Syntax from any origin (C3):
 
 ```
 [def g 0]
@@ -481,9 +515,9 @@ A quote pattern's identifiers are Unbound. Matching an Unbound identifier requir
 ; [r [Sym "g"]]        ⇒ 2
 ```
 
-A Keyword in the pattern matches only the same Keyword. `[quote fn]` does not match an identifier spelled `fn` that is somehow not a keyword, and by I4 no such identifier exists.
+A Keyword in the pattern matches only the same Keyword. By I4, no identifier spelled `fn` can be anything but a Keyword.
 
-**Matching is not equality** (C11). Matching asks whether the pattern's information is contained in the value. Equality asks for containment in both directions. Chapter 11 gives an example in which the two differ.
+**Matching is not equality** (C11). Matching asks whether the pattern's information is contained in the value. Equality asks for containment in both directions. Chapter 11 gives an example where the two differ.
 
 ---
 
@@ -491,7 +525,7 @@ A Keyword in the pattern matches only the same Keyword. `[quote fn]` does not ma
 
 ### 11.1 The one difference
 
-`template` is written exactly like `quote`. It differs in one respect only: **its skeleton is resolved as code**, in the place where the template is written (A5, Rs8).
+`template` is written exactly like `quote`. It differs in one respect only: **its skeleton is resolved as code**, at the place where the template is written (A5, Rs8).
 
 ```
 [def double [fn [n: Int] Int [* 2 n]]]
@@ -500,7 +534,7 @@ A Keyword in the pattern matches only the same Keyword. `[quote fn]` does not ma
 [def t1 [template [+ k 1]]]
 ```
 
-In `t1`, the identifier `+` is Bound to the Prelude's `+`, and `k` is Bound to the module's `k`. The value records *which definition* each name refers to. It does not record what text happens to be visible somewhere else.
+In `t1`, the identifier `+` is Bound to the Prelude's `+`, and `k` to the module's `k`. The value records *which definition* each name refers to, not which text happens to be visible somewhere else.
 
 ### 11.2 What resolution brings with it
 
@@ -511,9 +545,9 @@ Since the skeleton is resolved, the rules of Chapter 4 apply inside it:
 | `[doubel 1]`, a misspelling | legal data | E-N1 (C4) |
 | `[a fn]` | legal | E-N3 |
 | `[f _]` | legal | E-N6 |
-| `[double true]` | legal | legal: fragments are resolved but **not type-checked** |
+| `[double true]` | legal | legal: resolved, **not yet type-checked** |
 
-The last row is no oversight. A template fragment is resolved only. It is never type-checked and never checked for initialisation, because Due 0.5 never runs it (Rs8).
+The last row is no oversight. When a template is *built*, its fragment is only resolved. It is type-checked and checked for initialisation only if it later becomes program structure through a top-level splice. At that point it is checked in full (Rs8, G7).
 
 ### 11.3 Binders in a fragment are fresh every time
 
@@ -523,9 +557,9 @@ The last row is no oversight. A template fragment is resolved only. It is never 
 ; [= [quote [fn [y: Int] Int y]] [quote [fn [y: Int] Int y]]] ⇒ true
 ```
 
-Each evaluation of a template gives each binder it introduces (here `y`) a **fresh** binding (Q3). The two results of `[mk]` therefore introduce different `y`s and are unequal (C6, I7). The two quotes are equal, because quotes carry no bindings at all.
+Each evaluation of a template gives every binder it introduces (here `y`) a **fresh** binding (Q3). So the two results of `[mk]` introduce different `y`s and are unequal (C6, I7). The two quotes are equal, because quotes carry no bindings at all.
 
-By contrast, a name that refers to an **existing** binding is the same every time:
+A name that refers to an **existing** binding, by contrast, is the same every time:
 
 ```
 [def x 10]
@@ -534,11 +568,13 @@ By contrast, a name that refers to an **existing** binding is the same every tim
 ; [match [template x] [case [quote x] true] [case _ false]] ⇒ true   ; C11
 ```
 
-The last two lines together show that matching is not equality. The quote pattern `x` asks only for the text, and a Bound `x` has that text. Equality also asks the reverse, and an Unbound `x` lacks the binding.
+The last two lines show that matching is not equality:
+- the quote pattern `x` asks only for the text, and a Bound `x` has it;
+- equality also asks the reverse, and an Unbound `x` lacks the binding.
 
 ### 11.4 The fragment scope and its holes
 
-A template sets up a fragment scope F for the binders written in its skeleton. Any `fn` or `case` inside the skeleton nests its own scope inside F as usual (§6.1). Two rules follow:
+A template sets up a fragment scope F for the binders written in its skeleton. Any `fn` or `case` inside the skeleton nests its own scope inside F as usual (§6.1). Two rules follow.
 
 **Holes cannot see the fragment's binders.** A hole is ordinary code from the outside:
 
@@ -546,7 +582,7 @@ A template sets up a fragment scope F for the binders written in its skeleton. A
 [def bad [template [fn [y: Int] Int [unquote y]]]]   ; (alone) E-N1, unless an outer y exists
 ```
 
-The `y` inside the hole is looked up outside the template. If there is an outer `y`, the hole uses that one.
+The `y` in the hole is looked up outside the template. If there is an outer `y`, the hole uses it.
 
 **A hole in a binder position binds nothing:**
 
@@ -555,7 +591,7 @@ The `y` inside the hole is looked up outside the template. If there is an outer 
   [template [fn [[unquote l] Int] Int k]]]]
 ```
 
-Whatever label `l` supplies, the body `k` still refers to the module's `k`. Had the body been written as `y`, it would not have become linked to a `y` supplied through `l`. That is a stated limitation of this version (§20).
+Whatever label `l` supplies, the body `k` still refers to the module's `k`. A body written as `y` would not become linked to a `y` supplied through `l`. That is a stated limitation of this version (§21).
 
 ---
 
@@ -563,7 +599,7 @@ Whatever label `l` supplies, the body `k` still refers to the module's `k`. Had 
 
 ### 12.1 Matching by binding
 
-A template pattern's skeleton is resolved once, at compile time, in the environment where the pattern is written. Its identifiers are Bound, and a Bound identifier in a pattern matches only a target with **the same text and the same β** (S4, row three).
+A template pattern's skeleton is resolved once, at compile time, where the pattern is written. Its identifiers are Bound. A Bound identifier in a pattern matches only a target with **the same text and the same β** (S4, row three).
 
 ```
 [def f [fn [n: Int] Int n]]
@@ -580,9 +616,9 @@ A template pattern's skeleton is resolved once, at compile time, in the environm
 | `[is-f [h 0]]` | `false` | the same text, but this `f` is `h`'s parameter |
 | `[is-f [quote [f 1]]]` | `false` | the target is Unbound and lacks β (C2) |
 
-This is the reason `template` patterns exist. They tell apart names that *look* alike but *are* different. A quote pattern cannot do that.
+This is why template patterns exist. They tell apart names that *look* alike but *are* different, which a quote pattern cannot do.
 
-The third row also shows that **read source is never matched by a template pattern**, since the reader produces only Unbound identifiers. Chapter 15 shows how to bind such source first.
+The third row also shows that **read source is never matched by a template pattern**, because the reader produces only Unbound identifiers. Chapter 15 shows how to bind such source first.
 
 ### 12.2 The skeleton cannot be captured
 
@@ -606,7 +642,7 @@ A pattern is processed outside its own case scope (Rs6). So a pattern variable n
 | `[g2 [quote [f 1]]]` | the Syntax `1` |
 | `[g2 [template [f 1]]]` | the Syntax `1` |
 
-In the body of each case, `f` is the pattern variable, and it shadows the top-level `f`.
+In the body of each case, `f` is the pattern variable, which shadows the top-level `f`.
 
 ### 12.3 No binders written directly (WF-P2)
 
@@ -621,6 +657,7 @@ Every evaluation of a template gives its binders fresh stamps. So a binder writt
 **The fix is always the same: put the binder position into a hole.**
 
 ```
+[def mk [fn [] Syntax [template [fn [y: Int] Int y]]]]
 [def body-of [fn [s: Syntax] Syntax
   [match s
     [case [template [fn [unquote ps] Int [unquote b]]] b]
@@ -640,13 +677,13 @@ Everything so far comes down to one table (§2.4):
 | Binding | Which definition does this name refer to? | `template` | `=` on Syntax, including β |
 | Activation | Which cell does that definition have in this run? | `ref` | `=` on Ref |
 
-**Principle: each identity is made into a value by exactly one form.** No one of them can be reduced to another:
+**Principle: each identity is made into a value by exactly one form.** None can be reduced to another:
 
 - `quote` forgets bindings, so `[quote x]` is the same everywhere.
 - `template` keeps bindings but cannot see activations. The same definition gives the same β in every call.
 - `ref` keeps the cell, and a cell says nothing about structure.
 
-The next listing shows the second and third identities side by side:
+The second and third identities side by side:
 
 ```
 [def mk-tx  [fn [n: Int] Syntax    [def x n] [template x]]]
@@ -655,7 +692,9 @@ The next listing shows the second and third identities side by side:
 ; [= [mk-ref 1] [mk-ref 1]] ⇒ false   ; two activations, so two cells
 ```
 
-Even with *different* arguments, the two templates are equal, because Syntax carries no activation (C13, §20). Even with the *same* argument, the two Refs are unequal, because each call allocated a new cell (C16).
+The two templates are equal even with *different* arguments, because Syntax carries no activation (C13, §21). The two Refs are unequal even with the *same* argument, because each call allocated a new cell (C16).
+
+Staging (Chapters 18–20) adds no identity. It consumes Syntax and keeps the structural and binding identities that Syntax carries.
 
 ---
 
@@ -663,7 +702,7 @@ Even with *different* arguments, the two templates are equal, because Syntax car
 
 ### 14.1 Taking a Ref
 
-`[ref x]` resolves `x` and gives the cell that `x` denotes in the current activation, as a value of type `[Ref T]` (A9, Ev9). It **does not read** the cell, and it **does not allow writing** to it.
+`[ref x]` resolves `x` and gives, as a value of type `[Ref T]`, the cell that `x` denotes in the current activation (A9, Ev9). It **does not read** the cell, and it **does not allow writing** to it.
 
 ```
 [def same [fn [] Bool [def x 1] [= [ref x] [ref x]]]]
@@ -680,7 +719,7 @@ Even with *different* arguments, the two templates are equal, because Syntax car
 
 ### 14.2 `ref` may look ahead and `deref` may not
 
-Since `ref` reads nothing, it may point at a later definition (C15). `deref` reads, so the rules of Chapter 5 apply to it:
+`ref` reads nothing, so it may point at a later definition (C15). `deref` reads, so the rules of Chapter 5 apply to it:
 
 ```
 [def ra2 [ref rb2]]      ; fine: Direct([ref rb2]) = ∅
@@ -700,9 +739,13 @@ Since `ref` reads nothing, it may point at a later definition (C15). `deref` rea
 [def b2 1]
 ```
 
-Compare the second and third listings. In the second, the read is hidden behind `ra`, so only the run can find it. In the third, `deref b2` names `b2` directly, so the compiler finds it.
+Compare the second and third listings. In the second, the read is hidden behind `ra`, so only the run finds it. In the third, `deref b2` names `b2` directly, so the compiler finds it.
 
 ### 14.3 The form of `ref`
+
+```
+[def x 5]
+```
 
 | Expression | Result | Reason |
 |---|---|---|
@@ -710,11 +753,15 @@ Compare the second and third listings. In the second, the read is hidden behind 
 | `[ref [+ 1 2]]` | E-R1 | a result has no definition |
 | `[ref fn]` | E-N3 | a keyword is not a name |
 | `[quote [ref x]]` | legal | `ref` is Keyword data |
-| `[template [ref x]]` | legal | `x` is resolved, as in any fragment |
+| `[template [ref x]]` | legal | `x` resolves to the module's `x` |
 
 ### 14.4 Refs and Syntax are kept apart
 
-- A Ref can never be part of Syntax. `[template [g [unquote [ref x]]]]` is a type error, because an unquote hole needs Syntax (I14).
+```
+[def g [fn [n: Int] Int n]]
+```
+
+- A Ref can never be part of Syntax. `[template [g [unquote [ref x]]]]` is a type error, because an unquote hole accepts only Syntax, Int, Bool or String (I14).
 - A Ref can be matched only by `_` or a variable. The pattern language has no form for Ref (P6):
 
 ```
@@ -723,7 +770,7 @@ Compare the second and third listings. In the second, the read is hidden behind 
 
 ### 14.5 Write-once
 
-Every cell is written at most once, by its own `def` or when its scope is entered (I16). Due 0.5 has **no assignment**, and `ref` does not supply one by the back door (C21).
+Every cell is written at most once, either when its scope is entered or by its own `def` (I16). Due has **no assignment**, and `ref` does not supply one by the back door (C21).
 
 ---
 
@@ -741,7 +788,7 @@ Source that comes from `quote` or `Sym` is Unbound, so template patterns never m
 
 `env` must be one Bound identifier, or a Form of Bound identifiers (Dy1). These are the **only** names visible during resolution. The Prelude and the module are not visible unless their names are passed in (Dy3).
 
-The simplest way to write an environment is a template that does nothing except name things:
+The simplest way to write an environment is a template that does nothing but name things:
 
 ```
 [def x 10]
@@ -751,7 +798,7 @@ The simplest way to write an environment is a template that does nothing except 
 
 `env2` looks like a call of `+`, but it is never evaluated. It is only a list of bindings.
 
-Since Bound identifiers come only from resolution, **a program can pass to `resolve` only bindings it can already name** (C18). The environment is never taken from the surrounding code without being asked for.
+Bound identifiers come only from resolution, so **a program can pass to `resolve` only bindings it can already name** (C18). Nothing from the surrounding code enters the environment unless it is passed in.
 
 ### 15.3 Binding source for template patterns
 
@@ -771,7 +818,7 @@ Since Bound identifiers come only from resolution, **a program can pass to `reso
 | `[is-f [resolve [quote [f 1]] [h-env 0]]]` | `false` | the environment supplied the *parameter* `f` |
 | `[is-f [resolve [template [f 1]] [h-env 0]]]` | `true` | already Bound, so left unchanged (Dy6) |
 
-The second and third rows resolve the same text in different environments and get different bindings. The binding is decided by the environment, not by the text.
+The second and third rows resolve the same text in different environments and get different bindings. The environment decides the binding, not the text.
 
 ### 15.4 Strictness: all or nothing
 
@@ -795,7 +842,7 @@ The second and third rows resolve the same text in different environments and ge
 | `[resolve [quote [f 1]] [quote f]]` | `bad-env` | the environment is not Bound |
 | `[resolve [quote [f 1]] dup]` | `bad-env` | one text, two different β (Dy2) |
 
-`s-q` uses `Sym` to put the keyword `quote` inside the data without writing a nested quotation. `dup` is built with a template, because quote cannot produce Bound identifiers.
+`s-q` uses `Sym` to put the keyword `quote` into the data without writing a nested quotation. `dup` is built with a template, because quote cannot produce Bound identifiers.
 
 ### 15.5 Binders in the input are fresh every call
 
@@ -806,17 +853,17 @@ If `s` introduces binders, each call of `resolve` gives them fresh bindings (Dy5
 ; [= [resolve src [template f]] [resolve src [template f]]] ⇒ false
 ```
 
-`src` uses no outside names, but `env` may not be empty, so any harmless binding is passed.
+`src` uses no outside names, so any harmless binding will do as `env`. The empty Form `[quote []]` also satisfies Dy1, since it has no element that fails to be Bound.
 
 ### 15.6 What `resolve` does not do
 
-It does not type-check, it does not check initialisation, and it does not evaluate (Dy9). Its result is Syntax, and Due 0.5 never runs Syntax.
+It does not type-check, check initialisation or evaluate (Dy9). Its result is Syntax. That Syntax becomes program only through a top-level splice, where it is checked in full (Chapter 19).
 
 ---
 
 ## Chapter 16: Looking inside: `Syntax.binding` and `Sym`
 
-These belong to the experimental interface (§19). They are not part of the language proper.
+These belong to the experimental interface (§20). They are not part of the language proper.
 
 - `[Sym "t"]` builds an identifier by the reader's rule.
 - `[Syntax.binding s]` returns `[Option BindingId]` for an Id or a Label. The only operation on `BindingId` is `=`.
@@ -872,11 +919,11 @@ The line numbers are for reference only and are not part of the program.
 
 **Line 7.** The result is built with a template, so the new `+` is again the Prelude's `+`. The holes call `simp` recursively. They are ordinary code, resolved outside the fragment.
 
-**Line 8.** Anything else, such as atoms, other calls, or Unbound source, is returned unchanged.
+**Line 8.** Anything else, such as atoms, other calls or Unbound source, is returned unchanged.
 
 **Line 9.** The environment for `resolve` names exactly two bindings: `+` and the module's `x`. Nothing else can appear in source cleaned by line 10.
 
-**Line 11.** The function `tricky` shadows `+` with an integer parameter. Its template `[+ 1 0]` refers to *that* `+`. The fragment is not type-checked, so this is legal.
+**Line 11.** `tricky` shadows `+` with an integer parameter. Its template `[+ 1 0]` refers to *that* `+`. The fragment has not been type-checked, so this is legal.
 
 ### 17.3 Results
 
@@ -890,45 +937,352 @@ The line numbers are for reference only and are not part of the program.
 | `[= [clean [quote [+ [+ x 0] 0]]] [template x]]` | `true` | resolved, then simplified |
 | `[clean [quote [+ y 0]]]` | `unresolved` | `y` is not in `env` |
 
-The fifth row is the point of the whole exercise. A simplifier written with quote patterns would have rewritten `tricky`'s `[+ 1 0]` to `1`, which changes the meaning, because that `+` is not addition. A simplifier written with template patterns cannot make that mistake. This is what Due means by a *foundation* for hygiene.
+The fifth row is the point of the exercise. A simplifier written with quote patterns would rewrite `tricky`'s `[+ 1 0]` to `1` and change the meaning, because that `+` is not addition. A simplifier written with template patterns cannot make that mistake. This is what Due means by a *foundation* for hygiene.
 
 ---
 
-## Chapter 18: What Due 0.5 cannot do
+## Chapter 18: Generating declarations
+
+### 18.1 A first generator
+
+```
+[def make-const [fn [name: Syntax n: Int] [List Syntax]
+  [list [template [def [unquote name] [unquote n]]]]]]
+[splice [make-const [quote ten] 10]]
+[def eleven [+ ten 1]]
+; eleven ⇒ 11
+```
+
+There are three new things here:
+
+- **`make-const` is an ordinary function.** It returns `[List Syntax]`, and nothing else marks it as a generator (C22).
+- **`[splice e]` written directly in a module is a top-level splice.** This is the one place outside a quotation where a hole may appear (§10.1).
+- **The compiler evaluates `e` at compile time, puts the resulting declarations in place of the splice, and compiles the result as if you had written it** (A10).
+
+After expansion, the module reads:
+
+```
+[def make-const …]
+[def ten 10]
+[def eleven [+ ten 1]]
+```
+
+The name `ten` came from `quote`, so it was Unbound. Being a new binder, it received a fresh binding when it was inserted (G6). `[unquote n]`, with `n : Int`, built the literal `10` (Chapter 9).
+
+### 18.2 What a generator may return
+
+The value of `e` must be a list, possibly empty, of **`def`s** (G5). One splice may produce several:
+
+```
+[def two-consts [fn [] [List Syntax]
+  [list [quote [def lo 0]] [quote [def hi 9]]]]]
+[splice [two-consts]]
+; [+ lo hi] ⇒ 9
+```
+
+| Top-level splice | Result |
+|---|---|
+| `[splice [list]]` | legal; inserts nothing |
+| `[splice [list [template 1]]]` | (alone) E-G2: not a `def` |
+| `[splice [list [quote [ref x]]]]` | (alone) E-G2: not a `def` |
+| `[splice [list 1 2]]` | (alone) type error ※: not `[List Syntax]` |
+
+A splice may appear only directly in a module. Inside a function body it is still E-Q1:
+
+```
+[def xs0 [list [quote a]]]
+[def t2 [fn [] Int [splice xs0]]]     ; (alone) E-Q1
+```
+
+Due generates declarations, never expressions (Chapter 21).
+
+Since every output element is a `def`, and a splice inside a `def` is E-Q1, **generated code can never trigger more generation**. The number of expansion steps is exactly the number of top-level splices you wrote (C24, I18).
+
+### 18.3 Strings stay strings
+
+```
+[def gen-str [fn [] [List Syntax]
+  [list [template [def code-str [unquote "[+ 1 2]"]]]]]]
+[splice [gen-str]]
+; code-str ⇒ "[+ 1 2]"
+```
+
+`code-str` is the string, not `3`. Code is structure, not text (C25).
+
+### 18.4 What happens at compile time
+
+The compiler expands top-level splices one at a time, top to bottom (G1–G4). For each splice it does three things:
+
+1. **Compile the prefix.** The prefix is everything above the splice, including declarations generated by earlier splices. It is resolved, checked for initialisation and type-checked.
+2. **Run the prefix and the splice expression.** It builds a fresh compile-time activation of the prefix, runs all its `def`s in order, and then evaluates `e`. When the value is obtained, the activation is thrown away.
+3. **Insert the result.** The output takes the place of the splice.
+
+When every splice has been expanded, the whole module is compiled once more, as ordinary source (G7). That expanded module is the program that runs.
+
+This has three consequences you should know:
+
+- **A generator can use everything above it,** including declarations generated by earlier splices:
+
+  ```
+  [def gen-twelve [fn [] [List Syntax]
+    [list [template [def twelve [+ eleven 1]]]]]]
+  [splice [gen-twelve]]
+  ; twelve ⇒ 12
+  ```
+
+- **A run-time error during step 2 stops compilation with E-G1.** This applies to any `def` in the prefix as well as to the generator:
+
+  ```
+  [def pick [fn [n: Int] [List Syntax] [match n [case 0 [list]]]]]
+  [splice [pick 1]]     ; (alone) E-G1: no-match at compile time
+  ```
+
+  So adding a splice to a module can turn a run-time error in the prefix into a compile-time error.
+
+- **The prefix runs twice,** once at compile time and once in the real run. There is no assignment, so a program cannot tell. Only the time taken differs.
+
+### 18.5 The splice barrier
+
+The top-level splices of a module divide it into **segments**. A declaration sees its own segment and the segments above it, and **nothing below the next splice** (Rs12, C27):
+
+```
+[def no-decls [fn [] [List Syntax] [list]]]
+[def early [fn [] Int late]]   ; (alone) E-N1: late is beyond the barrier
+[splice [no-decls]]
+[def late 1]
+```
+
+Without the splice this would be legal (Chapter 4). The barrier exists because the splice expression runs after the code above it is compiled and before the code below it exists. So nothing above a splice can depend on anything below it.
+
+Within one segment, everything you know still holds: forward references, mutual recursion, two-pass scopes.
+
+**Layout rule of thumb.**
+1. Put generators and everything they need at the top.
+2. Then put the splices.
+3. Then put the code that uses the generated names.
+
+### 18.6 One module, one set of names
+
+Segments nest, but **no name may be declared in two segments** of one module (E-N2). Segments cannot shadow each other:
+
+```
+[def make-const [fn [name: Syntax n: Int] [List Syntax]
+  [list [template [def [unquote name] [unquote n]]]]]]
+[splice [make-const [quote dupname] 1]]
+[def dupname 2]                         ; (alone) E-N2
+```
+
+Generated names are visible, by text, to their own segment and to every segment below (C28).
+
+---
+
+## Chapter 19: Names across insertion
+
+### 19.1 Two kinds of name in the output
+
+A generated declaration may contain two kinds of identifier, and they behave differently when inserted (C23):
+
+| Identifier in the output | Comes from | When inserted |
+|---|---|---|
+| Unbound | `quote`, `Sym` | resolved **where it lands**, as if written there |
+| Bound | `template`, `resolve` | **keeps its binding**, wherever it lands |
+
+This is the quote/template distinction of Chapters 10–12, carried through insertion:
+
+```
+[def base 100]
+[def base-t [template base]]
+[def base-q [quote base]]
+[def gen-t [fn [] [List Syntax]
+  [list [template [def shadow-t [fn [base: Int] Int [unquote base-t]]]]]]]
+[def gen-q [fn [] [List Syntax]
+  [list [template [def shadow-q [fn [base: Int] Int [unquote base-q]]]]]]]
+[splice [gen-t]]
+[splice [gen-q]]
+; [shadow-t 1] ⇒ 100
+; [shadow-q 1] ⇒ 1
+```
+
+In both generated functions, a parameter `base` shadows the module's `base`:
+
+- In `shadow-t`, the body is the Bound `base` from `base-t`. It still means the module's `base`, even though the parameter shadows the text.
+- In `shadow-q`, the body is an Unbound `base`. It is resolved where it lands, and there it finds the parameter.
+
+**Rule of thumb.** Use `template` for names that must mean one specific definition. Use `quote` for names that should mean whatever they mean at the landing site.
+
+### 19.2 A generator cannot leak its locals
+
+```
+[def leak [fn [k: Int] [List Syntax] [list [template [def leaked k]]]]]
+[splice [leak 1]]      ; (alone) E-G3
+```
+
+Inside the template, `k` is resolved to `leak`'s parameter. That binding exists only inside calls of `leak`. At the module level where the declaration lands, there is no such binding, so the output is *open*, and Due rejects it (Rs13, C26).
+
+The check asks only one question: **is the binding this identifier carries visible where it lands?**
+- References to the Prelude or to earlier declarations pass.
+- References to a generator's parameters or locals fail.
+- Text plays no part in the check.
+
+To use the *value* of a local, insert the value:
+
+```
+[def no-leak [fn [k: Int] [List Syntax] [list [template [def kept [unquote k]]]]]]
+[splice [no-leak 1]]
+; kept ⇒ 1
+```
+
+A generator never passes its own activation into the program, either as a Ref (Chapter 14) or as a binding to its locals (I17).
+
+### 19.3 Fresh binders inside generated code
+
+Binders written inside a template are fresh for each evaluation (Chapter 11). When the output is inserted, they keep their bindings, and the references to them in the same fragment are linked to them:
+
+```
+[def make-scaler [fn [name: Syntax factor: Int] [List Syntax]
+  [list [template [def [unquote name] [fn [k: Int] Int [* k [unquote factor]]]]]]]]
+[splice [make-scaler [quote triple] 3]]
+; [triple 5] ⇒ 15
+```
+
+The `k` in the generated function is a fresh binder, and its body `k` refers to it. This output passes 19.2's check, because the generated function's own scope supplies that binding where it lands.
+
+### 19.4 From read source to program
+
+The result of `resolve` can be spliced in like any other Syntax:
+
+```
+[def src [quote [def r1 [+ 1 2]]]]
+[splice [list [resolve src [template +]]]]
+; r1 ⇒ 3
+```
+
+`[splice [list src]]` would also be legal: every name in `src` is Unbound and would be resolved where it lands. What `resolve` adds is **control**. The source may use only the names you passed. Anything else makes `resolve` fail with `unresolved`, and since this happens at compile time, compilation stops with E-G1.
+
+### 19.5 Supplying new names
+
+Supply the names of generated declarations with `quote` (or `Sym`), as in every listing of this chapter. An identifier made by `template` already refers to an existing definition. It is not a new name, and you should not use it as the name of a new declaration.
+
+---
+
+## Chapter 20: A worked example: tables and families
+
+This chapter generates a table of constants from data, and then a family of functions from those constants.
+
+### 20.1 The listing
+
+```
+01  [def elements [fn [s: Syntax] [List Syntax]
+02    [match s [case [quote [[splice xs]]] xs]]]]
+03  [def const-defs [fn [rows: Syntax] Syntax
+04    [match rows
+05      [case [quote []] [quote []]]
+06      [case [quote [[[unquote name] [unquote v]] [splice rest]]]
+07        [def done [const-defs [quote [[splice rest]]]]]
+08        [match done
+09          [case [quote [[splice ds]]]
+10            [quote [[def [unquote name] [unquote v]] [splice ds]]]]]]]]]
+11  [def make-scaler [fn [name: Syntax factor: Int] Syntax
+12    [template [def [unquote name] [fn [k: Int] Int [* k [unquote factor]]]]]]]
+13  [def sizes [quote [[kib 1024] [mib [* 1024 kib]] [gib [* 1024 mib]]]]]
+14  [splice [elements [const-defs sizes]]]
+15  [splice [list [make-scaler [quote to-kib] kib]
+16                [make-scaler [quote to-mib] mib]]]
+17  [def total [+ [to-mib 3] [to-kib 5]]]
+```
+
+After expansion, lines 14–16 have become:
+
+```
+[def kib 1024]
+[def mib [* 1024 kib]]
+[def gib [* 1024 mib]]
+[def to-kib [fn [k: Int] Int [* k 1024]]]
+[def to-mib [fn [k: Int] Int [* k 1048576]]]
+```
+
+### 20.2 Commentary
+
+**Lines 1–2.** The Prelude provides `list` but no other list operations. This example therefore builds its declarations inside a Syntax Form, which splice patterns can take apart and splice holes can extend. `elements` converts the finished Form into the `[List Syntax]` that a top-level splice requires. The pattern `[quote [[splice xs]]]` matches any Form (Chapter 10).
+
+**Lines 3–10.** `const-defs` walks the rows:
+- Line 5 handles the empty table.
+- Line 6 takes the first row apart and binds the rest. Each level has one splice (WF-P3).
+- Line 7 rebuilds the rest as a Form and recurses.
+- Lines 9–10 put the new `def` in front of the declarations already made.
+
+Everything is built with `quote`, so every name in the output is Unbound and will be resolved where it lands (Chapter 19).
+
+**Line 13.** The table is data. The values need not be literals: `[* 1024 kib]` is Syntax that will become an initialiser.
+
+**Line 14.** The first splice. Its output forms the start of segment 1. There `kib`, `mib` and `gib` are fresh names, and `*`, `kib` and `mib` inside the initialisers are resolved where they land. Initialisation order is the row order, so `mib` reads `kib` after `kib` is filled (Chapter 5).
+
+**Lines 15–16.** The second splice. Its prefix includes segment 1, so the expression can use `kib` and `mib` **as values computed at compile time**. `[unquote factor]` turns each one into a literal. `make-scaler` uses `template`, so `*` is pinned to the Prelude's, and each `k` is a fresh binder (Chapter 19).
+
+**Line 17.** It sits below both splices and sees every generated name.
+
+### 20.3 Results
+
+| Expression | Result |
+|---|---|
+| `kib` | `1024` |
+| `gib` | `1073741824` |
+| `[to-kib 5]` | `5120` |
+| `total` | `3150848` |
+| `[= mib [to-mib 1]]` | `true` |
+
+| Change | Result | Why |
+|---|---|---|
+| a row `[tib]` with no value | E-G1 | `const-defs` has no case for it: `no-match` at compile time |
+| a row `[make-scaler 1]` | E-N2 | that name is already declared in segment 0 |
+| a row `[big [* 2 nothing]]` | E-N1 | the initialiser lands where `nothing` is not defined |
+| `[def early [to-kib 1]]` written above line 14 | E-N1 | the splice barrier |
+
+---
+
+## Chapter 21: What Due 0.6 cannot do
 
 Writers, and LLMs in particular, should not assume any of the following:
 
 | Absent | Consequence |
 |---|---|
-| eval or compilation of Syntax | Syntax is data only. Nothing you build will run. |
-| an expansion phase or macros | `template` is not a macro system (§20). |
-| assignment | cells are written once (I16). |
-| nested quotation | E-Q2, and `unresolved` inside `resolve` (Dy8). |
-| modules, imports, paths | one module only, and `List.map` is one name. |
-| α-equivalence in matching | two functions that differ only in binder names never match each other's template patterns. |
-| linked binder holes | a binder supplied through a hole does not bind references in the fragment. |
-| a frozen type system | all type rules are ※. |
+| run-time eval | Syntax becomes program only through a top-level splice, at compile time |
+| generation in expression position | a splice outside a quotation is legal only directly in a module |
+| macros or user-defined syntax | there is no expansion at use sites; `template` is not a macro system (§21) |
+| generators that generate generators | that would need nested quotation |
+| generation across modules | one module only |
+| assignment | cells are written once (I16) |
+| nested quotation | E-Q2, and `unresolved` inside `resolve` (Dy8) |
+| modules, imports, paths | `List.map` is one name |
+| α-equivalence in matching | two functions that differ only in binder names never match each other's template patterns |
+| linked binder holes | a binder supplied through a hole does not bind references in the fragment |
+| list operations beyond `list` | none are specified; use the Syntax-Form method of Chapter 20 |
+| a frozen type system | all type rules are ※ |
 
 ---
 
 ## Appendix A: Rules for writers
 
-These are the rules that most often matter when writing Due, whether you are a person or a program.
-
 1. Use brackets only. A non-keyword at the head of a Form makes an application.
-2. Write `fn` as `[fn [name: Type …] ReturnType body…]`, and use `[]` for no parameters.
-3. End every body with an expression. Put `def` only directly inside a body.
+2. Write `fn` as `[fn [name: Type …] ReturnType body…]`. Use `[]` for no parameters.
+3. End every body with an expression. Put `def` only directly inside a body or a module.
 4. Never use the nine keywords as names.
-5. Within one scope, never bind a name twice. Parameters and local `def`s share one scope, and so do pattern variables and case-local `def`s.
+5. Never bind a name twice in one scope. Parameters and local `def`s share one scope, and so do pattern variables and case-local `def`s.
 6. Refer to definitions in any order, but read them only after they are initialised. Inside an `fn`, a later name is safe. As a direct read, it is E-N4.
-7. In patterns, `_` is the wildcard. Inside a quotation skeleton, `_` is the Wild value. To match any one element there, write `[unquote _]`.
+7. In patterns, `_` is the wildcard. Inside a quotation skeleton, `_` is the Wild value, and `[unquote _]` matches any one element.
 8. Use `quote` for structure from any origin. Use `template` when names must refer to specific definitions.
-9. In a template pattern, never write binders directly. Use holes for them.
-10. Expect read source to match a template pattern only after it has been passed through `resolve`.
-11. Pass every name `resolve` needs, `+` included. Expect all-or-nothing results.
-12. Use `ref` to tell activations apart, and `deref` to read a Ref. `deref` counts as a read, `ref` does not.
-13. Never put a Ref into Syntax.
-14. Do not nest quotations. Name the inner one with `def` and pass the name instead.
+9. Never write binders directly in a template pattern. Use holes for them.
+10. Expect read source to match a template pattern only after it has gone through `resolve`.
+11. Pass `resolve` every name it needs, `+` included. Its results are all or nothing.
+12. Use `ref` to tell activations apart and `deref` to read a Ref. `deref` counts as a read, and `ref` does not.
+13. `unquote` accepts Syntax, Int, Bool or String, and nothing else. In particular, never put a Ref into Syntax. A string is inserted as a string, never as code.
+14. Do not nest quotations. Name the inner one with `def` and pass the name.
+15. Generate only with `[splice e]` directly in a module. `e` must be `[List Syntax]`, and every element must be a `def`.
+16. Put generators and what they need above the splice, and code that uses generated names below it. Nothing can see across a later splice.
+17. Never declare one name in two segments of a module.
+18. Supply the names of generated declarations with `quote`.
+19. Insert *values* of a generator's locals with `unquote`. A reference to the local itself is E-G3.
+20. Remember that the prefix runs at compile time. Any run-time error there is E-G1.
 
 ## Appendix B: Errors at a glance
 
@@ -936,21 +1290,25 @@ These are the rules that most often matter when writing Due, whether you are a p
 |---|---|---|
 | E-S1 | malformed form; a stray Label | check the form against Chapter 3 |
 | E-B1 | body ends with a `def` | add a final expression |
-| E-N1 | unknown name, also inside a template | define it, or use `quote` if it is data |
-| E-N2 | the same name twice in one scope | rename |
-| E-N3 | keyword used as a name or as data inside a template | rename, or use `quote` / `Sym` |
+| E-N1 | unknown name, also inside a template, in generated output, or beyond a splice barrier | define it, move it above the splice, or use `quote` if it is data |
+| E-N2 | the same name twice in one scope or in two segments | rename |
+| E-N3 | keyword used as a name, or as data inside a template | rename, or use `quote` / `Sym` |
 | E-N4 | initialiser reads itself or a later def | reorder, or delay the read inside an `fn` |
-| E-N5 | `def` nested in an expression | move it to the body's top level |
+| E-N5 | `def` nested in an expression | move it to the top level of a body or module |
 | E-N6 | `_` outside patterns | use a name or a literal |
-| E-R1 | `ref` of a non-identifier | `def` the value first, then `ref` its name |
-| E-Q1 | hole outside a quotation | — |
+| E-R1 | `ref` of a non-identifier | `def` the value first, then take `ref` of its name |
+| E-Q1 | hole outside a quotation, other than a top-level splice | move the splice to the module level, or into a quotation |
 | E-Q2 | nested quotation | name the inner one first |
-| E-Q3 | two splices on one level | split the pattern |
+| E-Q3 | two splices on one level of a pattern | split the pattern |
+| E-Q4 | a splice hole that is not an element of a Form | wrap it: `[quote [g [splice xs]]]` |
 | E-P1 | the same pattern variable twice | use distinct names, then compare with `=` |
 | E-P2 | binder written in a template pattern | put it in a hole |
+| E-G1 | a run-time error during compile-time evaluation | fix the generator or the prefix; the message names the original error |
+| E-G2 | generator output element is not a `def` | return only `def`s |
+| E-G3 | generated code refers to a generator's local | insert the value with `unquote` |
 | `uninitialized` | read of an unfilled cell at run time | reorder definitions |
 | `no-match` | no case matched | add `[case _ …]` |
-| `bad-env` | env not Bound Ids, or a clash in it | build env with `template` |
+| `bad-env` | env not made of Bound Ids, or a clash in it | build env with `template` |
 | `unresolved` | `resolve` met an unknown name, a misused keyword or a quotation | pass the name; remove the quotation |
 
 ## Appendix C: Exercises
@@ -958,8 +1316,11 @@ These are the rules that most often matter when writing Due, whether you are a p
 1. What happens with `[def a b] [def b 1]`, and why?
 2. Why is `[fn [n: Int] Int [def n 0] n]` rejected, while an inner `fn` may reuse `n`?
 3. Write `is-sub`, which returns `true` exactly when its argument is a call of the Prelude's `-`.
-4. `simp` of Chapter 17 does not simplify `[+ [+ 0 0] 5]` completely. Fix it.
+4. `simp` in Chapter 17 does not fully simplify `[+ [+ 0 0] 5]`. Fix it.
 5. Predict `[= [mk-tx 1] [mk-tx 1]]` and `[= [mk-ref 1] [mk-ref 1]]`, and name the identity each one compares.
+6. Why is `[def early [fn [] Int late]] [splice [no-decls]] [def late 1]` rejected, when it becomes legal if the splice is removed?
+7. Rewrite `leak` of Chapter 19 so that it compiles.
+8. In Chapter 20, what happens if `sizes` is `[quote [[kib 1024] [mib]]]`?
 
 **Answers.**
 
@@ -984,3 +1345,6 @@ These are the rules that most often matter when writing Due, whether you are a p
 
    This terminates, because every change makes the Syntax smaller.
 5. `true` and `false`. The first compares binding identity: one definition, so one β. The second compares activation identity: two calls, so two cells.
+6. The splice divides the module into two segments. `early` is in the first segment and cannot see `late` in the second. The splice expression runs after the first segment is compiled, so the first segment cannot depend on the second. Without the splice there is one segment, and a forward reference inside an `fn` is fine.
+7. `[def leak [fn [k: Int] [List Syntax] [list [template [def leaked [unquote k]]]]]]`.
+8. E-G1. The row `[mib]` matches neither case of `const-defs`, so evaluation stops with `no-match` at compile time.
