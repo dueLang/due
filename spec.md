@@ -102,6 +102,7 @@ stamp  ::= ⊥                   ; ordinary binding
 ```
 
 - The keyword set is K = { `def` `fn` `match` `case` `quote` `template` `unquote` `splice` `ref` }.
+- In `Int(n)`, n is an integer of unbounded range (Rd6, §9.5).
 - `x:` stands for `Label(⟨"x", …⟩)`. In an `fn` parameter list, the identifier inside a label is a binder (Rs4).
 - **Wild is an ordinary Syntax value. It has no wildcard meaning of its own.**
 - ◇ appears only in resolved, unevaluated template fragments. It never appears in a Syntax value produced by evaluation (I13).
@@ -134,6 +135,7 @@ v ::= integer | boolean | string | Syntax value | list ※
 c ::= a cell, whose content is uninit or a value
 ```
 
+- Integers have unbounded range (§9.5).
 - **ρ is a value, not a global table.** Every activation extends it (Ev1), and every closure captures it (Ev4).
 - Cells are created only by Ev1. A cell's content changes at most once, from `uninit` to a value (I16).
 - `Ref(c)` is not Syntax and can never be part of a Syntax value (I14).
@@ -191,14 +193,40 @@ None of these can be reduced to another:
 | Rule | Content |
 |---|---|
 | Rd1 | `[` s… `]` reads as `Form(s…)` |
-| Rd2 | A text t reads as `⟨t, Keyword⟩` if t ∈ K, and as `⟨t, Unbound⟩` otherwise |
-| Rd3 | `t:` reads as `Label(i)`, where i is read by Rd2 |
-| Rd4 | Integers, `true`/`false` and strings read as the corresponding atoms. `_` reads as `Wild` |
-| Rd5 | `;` begins a comment that runs to the end of the line |
+| Rd2 | An identifier text t (Rd6) reads as `⟨t, Keyword⟩` if t ∈ K, and as `⟨t, Unbound⟩` otherwise |
+| Rd3 | A label token `t:` (Rd6) reads as `Label(i)`, where i is read from t by Rd2 |
+| Rd4 | Integer tokens, `true`/`false` and strings (Rd6) read as the corresponding atoms. `_` reads as `Wild` |
+| Rd5 | Outside a string, `;` begins a comment that runs to the end of the line |
 
-`List.map` is one complete identifier text. It is not a path.
+**Rd6 Tokens.**
+
+- Whitespace is space (U+0020), tab, LF and CR. Any other control character outside a string is E-L1.
+- Outside strings and comments, the text divides into whitespace, the delimiters `[`, `]`, `"` and `;`, and tokens. A token is a maximal run of characters that are neither whitespace nor delimiters.
+- An **identifier text** is a token that contains no `:` and is not classified by rules 1–4 below.
+- Each token is classified by the first rule that applies:
+  1. If it contains any of `［` `］` `：` `；` `＂` or U+3000, it is E-L1. The diagnostic names the half-width form.
+  2. If it matches `-?[0-9]+`, it is an `Int`. The range is unbounded. Leading zeros do not change the value.
+  3. If it begins with a digit, or with `-` followed by a digit, it is E-L1.
+  4. `true` and `false` are `Bool`. `_` is `Wild`.
+  5. If its last character is `:` and the text before that colon is an identifier text, it is a label (Rd3).
+  6. If it is an identifier text, it is read by Rd2.
+  7. Anything else is E-L1. This covers `:`, `a:b`, `x::`, `1:` and `_:`.
+- **Strings** begin and end with `"`. Inside a string every character stands for itself, except `\`, which must begin one of the escapes `\"` `\\` `\n` `\t` `\u{H}`. Here H is 1 to 6 hexadecimal digits naming a Unicode scalar value. Each of the following is E-L1:
+  - any other escape;
+  - a raw control character, including LF, CR and tab;
+  - a missing closing `"`.
+  
+  Inside a string, `;`, `[`, `]` and full-width characters have no special meaning.
+- Text is never Unicode-normalised. Identifier texts are compared code point by code point.
+
+`List.map` is one complete identifier text. It is not a path. `-` and `->` are identifier texts. `-1` is an integer.
 
 *Note.* 0.6 adds no keyword. Every legal 0.5 program is legal in 0.6 and keeps its meaning. A top-level splice was E-Q1 in 0.5, and a non-Syntax operand of `unquote` was a type error. Both changes therefore only add programs.
+
+*Note on Rd6.* A2 and I1 require reading to be deterministic, and that needs exact token boundaries.
+- Rule 1 exists because a full-width bracket would otherwise read as part of an identifier and surface far away as an obscure E-N1.
+- Rule 3 keeps texts that look like numbers out of the identifier space, so numeric syntax can be extended later without changing the meaning of any identifier.
+- There is no normalisation, so reading needs no Unicode tables. Two texts that look alike but differ in code points are different names.
 
 ---
 
@@ -231,7 +259,7 @@ Inside the q of a quotation pattern:
 - `[splice x]` binds a `[List Syntax]`.
 - `[unquote _]` is a wildcard hole.
 
-The kernel has no `rec` (C1) and no `deref` (C20). `deref`, `resolve` and `list` are Prelude functions (§9).
+The kernel has no `rec` (C1) and no `deref` (C20). `deref`, `resolve`, `list` and the integer operations are Prelude functions (§9).
 
 ---
 
@@ -241,7 +269,7 @@ The kernel has no `rec` (C1) and no `deref` (C20). `deref`, `resolve` and `list`
 
 | Structure | Establishes a scope? | Binders |
 |---|---|---|
-| Prelude | yes (outermost) | standard library names, including `=`, `deref`, `resolve` and `list` |
+| Prelude | yes (outermost) | standard library names, including `=`, `+`, `-`, `*`, `deref`, `resolve` and `list` |
 | Module segment (Rs12) | yes, one per segment | names of the segment's `def`s |
 | `fn` | yes, exactly one | identifiers in parameter labels, and names of the body's top-level `def`s |
 | `case` | yes, exactly one, written S_c | PV(p), and names of the branch body's top-level `def`s |
@@ -286,7 +314,7 @@ The kernel has no `rec` (C1) and no `deref` (C20). `deref`, `resolve` and `list`
 - The branch body is resolved in Γ, S_c.
 
 **Rs7 quote.**
-- The skeleton is not resolved. It keeps the result of Rd1–Rd4. Rs2 does not apply to it, so keywords may appear anywhere in it as data.
+- The skeleton is not resolved. It keeps the result of Rd1–Rd6. Rs2 does not apply to it, so keywords may appear anywhere in it as data.
 - In an expression, the expressions inside holes are resolved in Γ.
 - In a pattern, holes contain pattern variables that belong to S_c. No binder of S_c affects any identifier of the skeleton.
 
@@ -395,6 +423,13 @@ No rule other than Ev1 and Ev2 writes a cell. A program that is run has already 
 
 β says only "which definition in the source", and ρ says only "which cell in this activation". Under recursion, one β denotes different cells in different ρ.
 
+**Observable result.** An implementation may evaluate a program by any means that gives the same observable result as the rules of this section. The observable result consists of:
+- the value produced;
+- which run-time error is raised, if any;
+- whether evaluation terminates.
+
+In particular, an implementation may not discard a read (Ev3) that could find `uninit`, even if the value read is unused. The same holds during compile-time evaluation (G4).
+
 ---
 
 ## §9 Prelude primitives
@@ -435,7 +470,7 @@ Applying `=` to operands of different kinds, such as a Syntax and a Ref, is a ty
 | Dy4 | **Resolution.** s is resolved in E by Rs0–Rs10, exactly as Rs8 resolves a template fragment in Γ: a fragment scope F is created inside E |
 | Dy5 | **Fresh binders.** Every binder collected by Rs0 inside s gets ⟨dyn, k⟩, with its own fresh k |
 | Dy6 | **Already bound.** An identifier whose state is already Bound is left unchanged. In a binder position it is entered into its scope under its existing β. E-N2 still applies, by text. `resolve` does not check the condition of G6. Its result is data (Dy9), and the condition is checked if the result is inserted |
-| Dy7 | **Strictness.** Any condition that §6 would report as a static error if s were source text makes `resolve` fail with `unresolved`. This covers every static error of §17 except E-N4, E-G\* and E-T\*. No partial result is ever returned |
+| Dy7 | **Strictness.** Any condition that §6 would report as a static error if s were source text makes `resolve` fail with `unresolved`. This covers every static error of §17 except E-L1 (s has already been read), E-N4, E-G\* and E-T\*. No partial result is ever returned |
 | Dy8 | **No quotation inside.** If s contains a `quote` or `template` form, the case is treated as nested quotation (E-Q2), and Dy7 makes it `unresolved` |
 | Dy9 | **Nothing more.** `resolve` does not type-check, does not perform the initialisation check, and does not evaluate. Its result is Syntax. That result becomes program structure only through a top-level splice, where it is checked by G5–G7 |
 | Dy10 | **Metadata.** Spans are kept from s. Node IDs are freshly allocated (§13) |
@@ -449,6 +484,15 @@ Applying `=` to operands of different kinds, such as a Syntax and a Ref, is a ty
 ### 9.4 `list`
 
 `[list e…]` evaluates its arguments from left to right and builds a list of their values. Its type ※ is `[List T]` when every argument has type T. It is the ordinary way for a generator to return `[List Syntax]`.
+
+### 9.5 Integer arithmetic
+
+`+`, `-`, `*` : `Int → Int → Int` ※
+
+- They compute the exact sum, difference and product.
+- Integers have unbounded range, so these operations never fail and raise no run-time error.
+
+*Note.* Any Prelude operation added later that can fail on some operands, such as division by zero, must raise a named run-time error listed in §17. It may never return a value in that case. This is the same principle A7 applies to reading an uninitialised cell.
 
 ---
 
@@ -476,9 +520,11 @@ Applying `=` to operands of different kinds, such as a Syntax and a Ref, is a ty
 
 *Note on G4.* Each splice gets its own fresh compile-time activation. There is no assignment, and compile-time effects are excluded, so no program can tell this apart from sharing one activation. An implementation may share.
 
+An implementation may reuse G4 output from an earlier compilation. If it does, it must renumber every k in the reused output consistently, to values that are fresh in the current compilation. Otherwise a reused stamp could collide with one allocated now, which would break Fresh (§2.1) and I20. Renumbering is permitted because comparison of β is not promised to be stable across compilations.
+
 *Note on G5.* G5 is the reason a separate recursion ban is unnecessary. Each output element is a `def`, and a `splice` outside quotation inside a `def` is E-Q1. So no output can contain a top-level splice, and expansion takes exactly as many steps as there are top-level splices in the source (I18).
 
-*Note on G6.* Unbound identifiers in output come from `quote` or `Sym`. Under A5 they are unresolved structure, so they are resolved where they land, as if they had been written there. Bound identifiers in output come from `template` or `resolve`, and they keep their bindings wherever they land (Rs13). This is the same quote/template distinction as before, carried through insertion. The binder condition is checked here, at insertion, and nowhere else, because every Bound binder of a program enters through G6. Declarations written after the splice need no check: their binders are Unbound in the source and receive their own sites.
+*Note on G6.* Unbound identifiers in output come from `quote` or `Sym`. Under A5 they are unresolved structure, so they are resolved where they land, as if they had been written there. I21 guarantees that every such identifier could indeed have been written there. Bound identifiers in output come from `template` or `resolve`, and they keep their bindings wherever they land (Rs13). This is the same quote/template distinction as before, carried through insertion. The binder condition is checked here, at insertion, and nowhere else, because every Bound binder of a program enters through G6. Declarations written after the splice need no check: their binders are Unbound in the source and receive their own sites.
 
 ---
 
@@ -609,6 +655,9 @@ A Node ID is not a program identity that survives across versions. Quotation, `r
 | C26 | A generator cannot leak its own activation into the program, either as a Ref or as a binding to its locals | I14, Rs13 |
 | C27 | A declaration cannot see across a later top-level splice | Rs12 |
 | C28 | Names declared by output are visible by text to their own segment and to every later segment | G6, Rs12, Rs1 |
+| C29 | Every identifier made by `Sym` could have been written in source with the same text | Rd6, §20 |
+| C30 | A read whose value is unused is still performed, and can still stop with `uninitialized` | §8 (observable result), Ev3 |
+| C31 | Evaluating an expression at compile time gives the same value as evaluating it at run time | §2.3, G4, §8 |
 
 ---
 
@@ -616,7 +665,7 @@ A Node ID is not a program identity that survives across versions. Quotation, `r
 
 | No. | Invariant | Source |
 |---|---|---|
-| I1 | Reading is deterministic | A2 |
+| I1 | Reading is deterministic | A2, Rd6 |
 | I2 | Complete resolution: no Unbound identifier in a reference position, either in an expanded, resolved program or in a `resolve` result | Rs1, Rs8, Dy7, G7 |
 | I3 | Unforgeability: Bound comes only from resolution, static or dynamic | A4 |
 | I4 | Keyword consistency: a text belongs to K exactly when its state is Keyword | Rd2, Rs2, Dy7 |
@@ -636,6 +685,7 @@ A Node ID is not a program identity that survives across versions. Quotation, `r
 | I18 | Finite expansion: the number of expansion steps equals the number of top-level splices in the source, and the expanded module contains none | G1, G5, E-Q1 |
 | I19 | Closed program: every Bound identifier in the expanded module refers to a binder of the expanded module or of the Prelude | Rs1, Rs13, G6 |
 | I20 | One source per binding: in every program that compiles, each β is the identity of at most one binder occurrence. So Ev1 never gives one β two cells in one activation, and every Bound reference has exactly one definition it can mean | Fresh (§2.1), Rs0, Q3, Dy5, G6 |
+| I21 | Readable texts: the text of every identifier in any Syntax value, including one inside a Label, is an identifier text by Rd6 | Rd6, Rs1, Dy6, G6, §20 |
 
 ---
 
@@ -643,9 +693,9 @@ A Node ID is not a program identity that survives across versions. Quotation, `r
 
 | Form | Read | Resolve | Initialise | Type | Evaluate | As pattern | ⊑ / equality |
 |---|---|---|---|---|---|---|---|
-| identifier | Rd2 | Rs1/Rs2/Rs13 | Rs11 | ※ | Ev3 | P2 (variable) / H1 (skeleton) | S4 |
-| literal | Rd4 | Rs9 | ∅ | ※ | itself | P3 / H1 | S1 |
-| Label | Rd3 | Rs9; Rs4 in parameter position | — | — | not evaluable (E-S1) | H1 | S2 |
+| identifier | Rd2, Rd6 | Rs1/Rs2/Rs13 | Rs11 | ※ | Ev3 | P2 (variable) / H1 (skeleton) | S4 |
+| literal | Rd4, Rd6 | Rs9 | ∅ | ※ | itself | P3 / H1 | S1 |
+| Label | Rd3, Rd6 | Rs9; Rs4 in parameter position | — | — | not evaluable (E-S1) | H1 | S2 |
 | bare `_` (pattern language) | Rd4 | Rs9 | — | — | not evaluable (E-N6) | P1 | — (not a value) |
 | Wild (skeleton/data) | Rd4 | Rs9 | — | — | built as data | H1 | S1 |
 | def | Rd1 | Rs3 | Rs11 | ※ | Ev2 | skeleton only (H2); E-P2 in a template skeleton | S3 |
@@ -659,7 +709,7 @@ A Node ID is not a program identity that survives across versions. Quotation, `r
 | top-level splice | Rd1 | G3, Rs12 | — (evaluated after its prefix is initialised, G4) | T-G | G4–G6 at compile time; absent at run time | — (not a pattern) | — (removed before run time) |
 | ref | Rd1 | Rs10 | ∅ | ※ | Ev9 | skeleton only (H2) | S3 |
 
-`=`, `deref`, `resolve` and `list` are applications and take the application row. Their particular behaviour is given in §9.
+`=`, `+`, `-`, `*`, `deref`, `resolve` and `list` are applications and take the application row. Their particular behaviour is given in §9.
 
 ---
 
@@ -669,6 +719,7 @@ A Node ID is not a program identity that survives across versions. Quotation, `r
 
 | Code | Meaning |
 |---|---|
+| E-L1 | text that cannot be read (Rd6) |
 | E-S1 | malformed structure |
 | E-B1 | last element of a body is not an expression |
 | E-N1 | unbound name |
@@ -698,6 +749,7 @@ A Node ID is not a program identity that survives across versions. Quotation, `r
 | `no-match` | Ev6 |
 | `bad-env` | Dy1, Dy2 |
 | `unresolved` | Dy7, Dy8 |
+| `bad-sym` | `Sym` (§20) |
 
 Every run-time error stops evaluation at once and produces no value. During G4, every run-time error becomes E-G1 and carries the name of the original error.
 
@@ -725,13 +777,21 @@ Version 0.6:
 
 **Erratum (G6, E-G4, I20).** The binder condition of G6 restores the single-origin property of §2.1. It is a correction, not a feature, so question 5 does not apply. It only narrows the set of legal 0.6 programs, and only for binders that come from generated output.
 
+**Erratum (Rd6, E-L1, §9.5, §8, `Sym`, I21).** These changes close gaps in 0.6. They add no feature, so question 5 does not apply.
+- **Rd6.** It fixes the reading of texts that 0.6 left unspecified. It rejects only texts that had no stated reading.
+- **§9.5.** It defines arithmetic that the experiments already relied on. It adds no error.
+- **The end of §8.** The observable-result paragraph restricts implementations, not programs.
+- **`Sym`.** The new condition narrows only the experimental interface of §20, so that every identifier in a Syntax value can be written in source (I21).
+
+No program used in the experiments changes meaning.
+
 **0.6 is frozen.** Further changes are driven by implementation and by real programs, under question 5.
 
 ---
 
 ## §19 Acceptance experiments
 
-Unless stated otherwise, Experiments 1–21 are written in one module, in the order given, and their names do not clash. Experiments 22 and 26 are appended to that module, in that order. Every other staging experiment, and every experiment that expects a static error, is compiled on its own. An experiment that ends in a run-time error is run on its own.
+Unless stated otherwise, Experiments 1–21 are written in one module, in the order given, and their names do not clash. Experiments 22, 26 and 35 are appended to that module, in that order. Every other staging experiment, and every experiment that expects a static error, is compiled on its own. An experiment that ends in a run-time error is run on its own.
 
 **Experiment 1: matching by binding identity (S4 row three, C2)**
 
@@ -1207,13 +1267,84 @@ Compiled on its own:
 
 Expected: legal. `[double 5]` is `10` and `[triple 5]` is `15`. The two splices run in separate compile-time activations (G4). Under the definition of Fresh, the two k are still distinct.
 
+**Experiment 34: an unused read is still a read (§8 observable result, C30)**
+
+Run on its own:
+
+```
+[def ra3 [ref rb3]]
+[def z [* 0 [deref ra3]]]
+[def rb3 1]
+```
+
+Expected:
+- The static check passes: Direct of z's expression is {β_\*, β_deref, β_ra3}, and ra3 comes before z.
+- When z is evaluated, evaluation stops with `uninitialized`.
+
+An implementation that reduces `[* 0 …]` to `0` without performing the read does not conform.
+
+**Experiment 35: compile time and run time agree (G4, §2.3, C31)**
+
+Appended to the main module, after Experiment 26:
+
+```
+[def gen-fact [fn [] [List Syntax]
+  [list [template [def fact5-ct [unquote [fact 5]]]]]]]
+[splice [gen-fact]]
+```
+
+Expected:
+- fact5-ct is `120`.
+- `[= fact5-ct [fact 5]]` is `true`.
+
+The hole is evaluated at compile time, using Experiment 8's fact. The comparison is evaluated at run time.
+
+**Experiment 36: reading and integers (Rd6, E-L1, §9.5)**
+
+Each row is compiled on its own.
+
+| Source | Expected |
+|---|---|
+| `[def m1 -1] [def m2 [- 0 1]] [def m3 [= m1 m2]]` | legal; m3 is `true`. `-1` is an integer, and `-` alone is an identifier |
+| `[def n1 1_000]` | E-L1 (rule 3) |
+| `[def a:b 1]` | E-L1 (rule 7) |
+| `[def f1 [fn [x:: Int] Int 1]]` | E-L1 (rule 7) |
+| `［def x 1］` | E-L1; the diagnostic names `[` and `]` |
+| `[def s1 "a\qb"]` | E-L1 (unknown escape) |
+| `[def s3 "x;y [z]"]` | legal; s3 is the string `x;y [z]` |
+| `[def big [* 1000000000000 1000000000000]] [def ok [= big 1000000000000000000000000]]` | legal; ok is `true`, and there is no overflow |
+
+**Experiment 37: `Sym` yields only writable identifiers (§20, I21, C29)**
+
+Each of the first seven rows is run on its own, as `[def y E]`.
+
+| E | Expected |
+|---|---|
+| `[Sym "a b"]` | `bad-sym` (two tokens) |
+| `[Sym ""]` | `bad-sym` (no token) |
+| `[Sym "_"]` | `bad-sym` (reads as Wild) |
+| `[Sym "x:"]` | `bad-sym` (reads as a Label) |
+| `[Sym "1"]` | `bad-sym` (reads as an Int) |
+| `[Sym "a;"]` | `bad-sym` (what is read has text `a`, not `a;`) |
+| `[Sym "ref"]` | succeeds; the result is a Keyword |
+
+Compiled on its own:
+
+```
+[splice [list [template [def [unquote [Sym "a b"]] 1]]]]
+```
+
+Expected: E-G1 (`bad-sym` during compile-time evaluation).
+
 **Implementation self-checks** (not user-visible experiments):
 - After compilation, visit every Bound identifier and assert I11 and I19.
-- Assert I13 and I14 for every Syntax value built by evaluation, at compile time or at run time, including every result of `resolve` and every output of G4.
+- Assert I13, I14 and I21 for every Syntax value built by evaluation, at compile time or at run time, including every result of `resolve` and every output of G4.
 - Assert I16 on every cell write.
 - Assert I17: no compile-time cell is referenced by the expanded program.
 - Assert I18: the expanded module contains no top-level splice.
 - Assert I20: no β is the identity of two binder occurrences in the expanded module and the Prelude.
+- Round trip: for every Syntax value s built by evaluation whose identifiers are all Unbound or Keyword, assert `Read(Print(s)) ≡ s`, where Print is the implementation's printer. Bound identifiers are excluded by design, because Bound cannot be read (I3).
+- If G4 output from an earlier compilation is reused, assert that its k have been renumbered to fresh values (Note on G4).
 
 ---
 
@@ -1221,7 +1352,7 @@ Expected: legal. `[double 5]` is `10` and `[triple 5]` is `15`. The two splices 
 
 - `[Syntax.binding s]`: when s is an Id or a Label, returns `[Option BindingId]`.
 - `BindingId` is an opaque type. Its only operation is `=`.
-- `[Sym "t"]` produces an identifier by Rd2. So `[Sym "ref"]` is a Keyword.
+- `[Sym t]`: if reading the string t by Rd1–Rd6 yields exactly one Id, and that Id's text is t, the result is that Id. So `[Sym "ref"]` is a Keyword. In every other case, including any text that would be E-L1, evaluation stops with `bad-sym`. During G4 this becomes E-G1 (§17).
 
 ---
 
