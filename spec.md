@@ -1,20 +1,12 @@
-# The Due Language Specification
+# Due Language Specification — Version 0.7
 
-## eXtReNewVer 0.6
-
-> **How to read this document**
->
-> - The rules are given in this order: axioms, definitions, judgements, corollaries, invariants, matrix. Every rule that is not an axiom states where it comes from.
-> - **※** marks a rule that belongs to the Type and Effect Specification. This document names such rules but does not develop them.
-> - Paragraphs headed *Note* explain why a rule takes the form it does. They add no rules. If a note and a rule ever disagree, the rule wins.
-> - **Frozen scope**: structure, binding, quotation, `ref`, the basic matching kernel, and declaration-level staging. The type and effect rules will be frozen only after they have been merged with this document and checked against it.
-
----
+# Part I — Core
 
 ## §0 Scope
 
 - This version covers a single module.
 - It covers **declaration-level staging**: ordinary functions, run at compile time, produce declarations. Those declarations are then compiled as if they had been written in the source.
+- Effects, function types and the Prelude effect primitives are given in the Type and Effect Specification ※ (Part II). Part I fixes only where they enter the observable result (§8) and how they are restricted at compile time (G3).
 - It does not cover any of the following:
   - a macro system (user-defined syntax, expansion at use sites);
   - an AST transformation API;
@@ -27,7 +19,8 @@
 - The aims of this version:
   - give name resolution a reliable foundation;
   - make each of the three identities of §2.4 observable by exactly one means;
-  - give generated code exactly one checked route into the program.
+  - give generated code exactly one checked route into the program;
+  - make every effectful call visible in the source.
 
 ---
 
@@ -51,7 +44,7 @@
 - There are two holes, and the syntax shows how many nodes each inserts:
   - `unquote` puts one node in one position;
   - `splice` puts zero or more sibling nodes in one position.
-  
+
   A reader never needs a type to know how many nodes an insertion produces.
 - The two constructions differ in one respect only: the literal structure of a template is resolved according to A3, and that of a quote is not.
 - Each evaluation of a template yields a new instance, and the bindings it introduces are new each time.
@@ -110,7 +103,7 @@ stamp  ::= ⊥                   ; ordinary binding
 - Every β has exactly one *origin* (guaranteed by I20):
   - for ⟨site, _⟩ it is the binder at that site;
   - for ⟨dyn, k⟩ it is the binder to which k was assigned.
-  
+
   **text(β)** is the text of the origin.
 - **Fresh.** A fresh k has not been the stamp of any binder or reference earlier in the same compilation, counting every compile-time activation (G4), or in any run of its result. Q3, Dy5 and G6 allocate fresh k. Compile-time and run-time allocations never collide. One counter per compilation that is never reset meets this requirement. Comparison of β is not promised to be stable across compilations.
 
@@ -166,7 +159,7 @@ None of these can be reduced to another:
 - **PV(p)**: the pattern variables introduced by pattern p. These are:
   - every x in a variable position of p;
   - every x in `[unquote x]` or `[splice x]` inside a quotation pattern.
-  
+
   `_` and `[unquote _]` introduce no variable.
 
 ---
@@ -215,13 +208,13 @@ None of these can be reduced to another:
   - any other escape;
   - a raw control character, including LF, CR and tab;
   - a missing closing `"`.
-  
+
   Inside a string, `;`, `[`, `]` and full-width characters have no special meaning.
 - Text is never Unicode-normalised. Identifier texts are compared code point by code point.
 
-`List.map` is one complete identifier text. It is not a path. `-` and `->` are identifier texts. `-1` is an integer.
+`List.map` is one complete identifier text. It is not a path. `-` and `->` are identifier texts. `-1` is an integer. `emit!` and `map!` are identifier texts, and `f!:` is a label.
 
-*Note.* 0.6 adds no keyword. Every legal 0.5 program is legal in 0.6 and keeps its meaning. A top-level splice was E-Q1 in 0.5, and a non-Syntax operand of `unquote` was a type error. Both changes therefore only add programs.
+*Note.* 0.7 adds no keyword and does not change reading. `!` is an ordinary character in identifier texts. Whether a text ends in `!` matters only to the naming and call-head rules NM1 and EF2 ※ (Part II).
 
 *Note on Rd6.* A2 and I1 require reading to be deterministic, and that needs exact token boundaries.
 - Rule 1 exists because a full-width bracket would otherwise read as part of an identifier and surface far away as an obscure E-N1.
@@ -235,13 +228,15 @@ None of these can be reduced to another:
 | Form | Written |
 |---|---|
 | `def` | `[def x e]` |
-| `fn` | `[fn [ℓ₁ T₁ …] R body…]` |
+| `fn` | `[fn [ℓ₁ T₁ …] R body…]` (parameter list may be empty `[]`) |
 | application | `[e₀ e₁ …]`, where e₀ is not a keyword |
 | `match` | `[match e [case p body…]…]` |
 | `quote` / `template` | `[quote q]` / `[template q]` |
 | hole | `[unquote e]` anywhere inside q; `[splice e]` only as an element of a Form inside q |
 | top-level splice | `[splice e]` as a direct element of a module |
 | `ref` | `[ref x]`, where x is an identifier |
+
+Every `fn` writes all its parameter types and its result type. It writes no effect. Its effect is given by EF1 ※. A binder of function type shows that effect in its text (NM1 ※).
 
 **Pattern language**:
 
@@ -259,7 +254,7 @@ Inside the q of a quotation pattern:
 - `[splice x]` binds a `[List Syntax]`.
 - `[unquote _]` is a wildcard hole.
 
-The kernel has no `rec` (C1) and no `deref` (C20). `deref`, `resolve`, `list` and the integer operations are Prelude functions (§9).
+The kernel has no `rec` (C1) and no `deref` (C20). `deref`, `resolve`, `list`, `trace`, the integer operations (§9), and the higher-order functions of HO1 ※ are Prelude functions.
 
 ---
 
@@ -269,7 +264,7 @@ The kernel has no `rec` (C1) and no `deref` (C20). `deref`, `resolve`, `list` an
 
 | Structure | Establishes a scope? | Binders |
 |---|---|---|
-| Prelude | yes (outermost) | standard library names, including `=`, `+`, `-`, `*`, `deref`, `resolve` and `list` |
+| Prelude | yes (outermost) | standard library names, including `=`, `+`, `-`, `*`, `deref`, `resolve`, `list`, `trace`, and the higher-order functions of HO1 ※ (`map`, `map!`, `fold`, `fold!`, `for_each!`) |
 | Module segment (Rs12) | yes, one per segment | names of the segment's `def`s |
 | `fn` | yes, exactly one | identifiers in parameter labels, and names of the body's top-level `def`s |
 | `case` | yes, exactly one, written S_c | PV(p), and names of the branch body's top-level `def`s |
@@ -327,11 +322,12 @@ The kernel has no `rec` (C1) and no `deref` (C20). `deref`, `resolve`, `list` an
 - Labels in non-binder positions and identifiers in type positions are left as they are.
 - When the fragment is constructed, it is only resolved: it is neither type-checked nor checked for initialisation. If its value later becomes program structure through §10, it is then checked in full (G7).
 
-**Rs9 Atoms.**
+**Rs9 Atoms and Labels.**
 - Literals are not resolved.
 - A bare `_` may appear only in the pattern language. Anywhere else it is E-N6.
 - An `_` in a quote skeleton is Wild data and is allowed in any position.
 - A template fragment follows the fragment's own rules: `_` may appear only in the fragment's pattern positions.
+- A `Label` outside an `fn` parameter list or a quotation skeleton is E-S1.
 
 **Rs10 ref.**
 - `[ref x]` must have exactly one operand, and that operand must be an identifier. Anything else is E-R1.
@@ -388,7 +384,7 @@ Direct(body)          = ∪ Direct(elements) − the body's own binders
 | Q4 | `[unquote e]` inserts one node, chosen by the static type of e (T-Q): **Syntax** is inserted as is, and its identifiers keep their states and bindings. **Int, Bool, String** produce a new literal node Int(n), Bool(b) or Str(s). A string is never read or parsed |
 | Q5 | `[splice e]`: the value of e is a `[List Syntax]`, and its elements are inserted in order as siblings in the enclosing Form. The empty list inserts nothing |
 | Q6 | Holes are evaluated from left to right |
-| Q7 | Nested quotation is E-Q2 |
+| Q7 | Nested quotation is E-Q2: any `quote` or `template` syntactically inside another `quote` or `template`, whether in the skeleton or inside a hole, is rejected |
 
 **T-Q**:
 - `quote` and `template` have type `Syntax`.
@@ -426,9 +422,15 @@ No rule other than Ev1 and Ev2 writes a cell. A program that is run has already 
 **Observable result.** An implementation may evaluate a program by any means that gives the same observable result as the rules of this section. The observable result consists of:
 - the value produced;
 - which run-time error is raised, if any;
-- whether evaluation terminates.
+- whether evaluation terminates;
+- the sequence of effects performed, as given by the Type and Effect Specification ※;
+- the sequence of trace records (§9.6), in the order in which this section's evaluation produces them.
 
-In particular, an implementation may not discard a read (Ev3) that could find `uninit`, even if the value read is unused. The same holds during compile-time evaluation (G4).
+In particular:
+- an implementation may not discard a read (Ev3) that could find `uninit`, even if the value read is unused;
+- an implementation that evaluates parts of a computation in parallel must commit their results, effects and trace records in sequential order, and must raise the error that sequential evaluation would raise first.
+
+The same holds during compile-time evaluation (G4). During G4, trace records are compiler diagnostics. They are not part of the observable result of the program that runs.
 
 ---
 
@@ -464,7 +466,7 @@ Applying `=` to operands of different kinds, such as a Syntax and a Ref, is a ty
 
 | Rule | Content |
 |---|---|
-| Dy1 | **Environment shape.** env must be a Bound Id, or a Form each of whose elements is a Bound Id. Anything else is `bad-env` |
+| Dy1 | **Environment shape.** env must be a Bound Id, or a Form each of whose elements is a Bound Id (including the empty Form `Form()`, which yields an empty scope E). Anything else is `bad-env` |
 | Dy2 | **Environment names.** Two elements with the same text and different β are `bad-env`. Two elements with the same text and the same β count as one |
 | Dy3 | **Environment scope.** The elements of env form a single scope E that maps text(β) to β. E is the only scope outside s. The Prelude and the module are visible only if their names are passed in env |
 | Dy4 | **Resolution.** s is resolved in E by Rs0–Rs10, exactly as Rs8 resolves a template fragment in Γ: a fragment scope F is created inside E |
@@ -483,7 +485,7 @@ Applying `=` to operands of different kinds, such as a Syntax and a Ref, is a ty
 
 ### 9.4 `list`
 
-`[list e…]` evaluates its arguments from left to right and builds a list of their values. Its type ※ is `[List T]` when every argument has type T. It is the ordinary way for a generator to return `[List Syntax]`.
+`[list e…]` evaluates its arguments from left to right and builds a list of their values. Its type ※ is `[List T]` when every argument has type T (see also CP1″ ※). It is the ordinary way for a generator to return `[List Syntax]`.
 
 ### 9.5 Integer arithmetic
 
@@ -493,6 +495,17 @@ Applying `=` to operands of different kinds, such as a Syntax and a Ref, is a ty
 - Integers have unbounded range, so these operations never fail and raise no run-time error.
 
 *Note.* Any Prelude operation added later that can fail on some operands, such as division by zero, must raise a named run-time error listed in §17. It may never return a value in that case. This is the same principle A7 applies to reading an uninitialised cell.
+
+### 9.6 `trace`
+
+`trace : T → T` ※
+
+`[trace e]`: the argument is evaluated by Ev5. `trace` appends one trace record carrying that value to the observable result (§8), and returns the value unchanged.
+
+- `trace` is PURE (EF1 ※). A trace record is not an effect, and `trace` takes no part in Effect Requirements (ER1 ※).
+- Trace records are diagnostics. No program can read them.
+
+*Note.* Trace records belong to the observable result, so an implementation may not drop, duplicate or reorder a trace, even inside a PURE computation that it evaluates in parallel. This is the only constraint `trace` places on optimisation. It is stated in §8, not as an optimiser rule.
 
 ---
 
@@ -509,16 +522,18 @@ Applying `=` to operands of different kinds, such as a Syntax and a Ref, is a ty
 | Rule | Content |
 |---|---|
 | G1 | **Order.** Top-level splices are expanded one at a time, in written order. Expansion of eᵢ begins only after the output of eᵢ₋₁ has been inserted |
-| G2 | **Prefix.** The prefix Pᵢ is everything before `[splice eᵢ]`, with outputs O₁…Oᵢ₋₁ already in place. Pᵢ is compiled as a module: resolution (§6), initialisation check (Rs11), type and effect ※. Its errors are reported as usual |
-| G3 | **Expression.** eᵢ is resolved in the Prelude and the segment scopes of Pᵢ. It must have type `[List Syntax]` (T-G) and must perform no effect that is forbidden at compile time ※ |
+| G2 | **Prefix.** The prefix Pᵢ is everything before `[splice eᵢ]`, with outputs O₁…Oᵢ₋₁ already in place. Pᵢ is compiled as a module: resolution (§6), initialisation check (Rs11), type and effect ※. Its errors are reported as usual. If Pᵢ has any static error, compilation stops there, and eᵢ is not evaluated |
+| G3 | **Expression.** eᵢ is resolved in the Prelude and the segment scopes of Pᵢ. It must have type `[List Syntax]` (T-G) and must be PURE by EF1 ※. An effectful eᵢ is E-G5 |
 | G4 | **Compile-time evaluation.** A fresh compile-time activation of Pᵢ is built from the Prelude by Ev1, Ev2 and Ev8, and eᵢ is evaluated in it by §8. A run-time error during this step stops compilation with E-G1. An implementation may bound the step, and exceeding the bound is also E-G1. Once the value is obtained, the activation is discarded |
-| G5 | **Output shape.** The value is a list ℓ₁…ℓₘ, possibly empty. Each ℓⱼ must be a Form whose head is `Id⟨def, Keyword⟩` and which is a well-formed `def` by §5. Anything else is E-G2 |
+| G5 | **Output shape.** The value is a list ℓ₁…ℓₘ, possibly empty. Each ℓⱼ must be a well-formed `def` by §5: a 3-element Form `[Id⟨def, Keyword⟩, Id, Syntax]`. Anything else is E-G2. (A keyword `Id` in the binder position is rejected by Rs2 as E-N3 at G7) |
 | G6 | **Insertion.** The elements replace `[splice eᵢ]` in order and become Oᵢ, the start of segment i (Rs12). Every identifier in a binder position of Oᵢ (as in §6.1) whose state is Unbound receives ⟨dyn, k⟩, with its own fresh k. All other identifiers keep their states. A Bound identifier in a binder position keeps its β only if β is not the identity of any other binder occurrence in the Prelude, in the module as expanded so far (every segment, including the scopes nested in function bodies), or elsewhere in Oᵢ. Otherwise the splice is rejected with E-G4, reported at this splice |
 | G7 | **Checking.** When every splice has been expanded, the expanded module M′ is compiled exactly as source: §6, with Rs13 for identifiers that are already Bound; Rs11; type and effect ※. M′ is the program that runs |
 
 **T-G.** In a top-level splice, e : `[List Syntax]`.
 
-*Note on G4.* Each splice gets its own fresh compile-time activation. There is no assignment, and compile-time effects are excluded, so no program can tell this apart from sharing one activation. An implementation may share.
+*Note on G3.* A generator performs no effect, so compile-time evaluation can emit only trace records (C32). There is no compile-time platform.
+
+*Note on G4.* Each splice gets its own fresh compile-time activation. There is no assignment, and compile-time effects are excluded (G3, EF3 ※), so no program can tell this apart from sharing one activation. An implementation may share.
 
 An implementation may reuse G4 output from an earlier compilation. If it does, it must renumber every k in the reused output consistently, to values that are fresh in the current compilation. Otherwise a reused stamp could collide with one allocated now, which would break Fresh (§2.1) and I20. Renumbering is permitted because comparison of β is not promised to be stable across compilations.
 
@@ -575,6 +590,8 @@ An implementation may reuse G4 output from an earlier compilation. If it does, i
 | WF-P1 | No duplicate names in PV(p) (E-P1) | σ must be a function |
 | WF-P2 | No binder may be written directly in the skeleton of a template pattern (E-P2) | see below |
 | WF-P3 | At most one splice in any one level of Form in a skeleton (E-Q3) | makes the split of H4 unique |
+
+Exhaustiveness and unreachable branches are checked by EX1 and EX2 ※.
 
 **Coverage of WF-P2.** It covers binders at any depth of the skeleton, as given by §6.1:
 - names of `def`s;
@@ -648,7 +665,7 @@ A Node ID is not a program identity that survives across versions. Quotation, `r
 | C19 | Two calls of `resolve` on the same s that contains binders give unequal results | Dy5, S4 |
 | C20 | Neither `deref` nor `resolve` needs to be a kernel form | `deref` = Ev5 + Ev3; `resolve` reuses Rs0–Rs10 |
 | C21 | Holding a Ref never changes what a later read returns, apart from the single initialising write of Ev2 | A9, I16 |
-| C22 | Any ordinary function of type `… → [List Syntax]` can serve as a generator. There is no generator kind | A10, G3, G4 |
+| C22 | Any ordinary PURE function of type `… → [List Syntax]` can serve as a generator. There is no generator kind | A10, G3, G4 |
 | C23 | Output made by `template` keeps its bindings wherever it lands, even where the text is shadowed. Output made by `quote` or `Sym` is resolved where it lands | Q4, G6, Rs1, Rs13 |
 | C24 | No expansion produces a further expansion | G5, E-Q1 |
 | C25 | A string is never code | Q4 |
@@ -658,6 +675,7 @@ A Node ID is not a program identity that survives across versions. Quotation, `r
 | C29 | Every identifier made by `Sym` could have been written in source with the same text | Rd6, §20 |
 | C30 | A read whose value is unused is still performed, and can still stop with `uninitialized` | §8 (observable result), Ev3 |
 | C31 | Evaluating an expression at compile time gives the same value as evaluating it at run time | §2.3, G4, §8 |
+| C32 | A generator cannot perform an effect. Compile-time evaluation emits only trace records | G2, G3, EF1 ※, EF3 ※, §8 |
 
 ---
 
@@ -686,6 +704,7 @@ A Node ID is not a program identity that survives across versions. Quotation, `r
 | I19 | Closed program: every Bound identifier in the expanded module refers to a binder of the expanded module or of the Prelude | Rs1, Rs13, G6 |
 | I20 | One source per binding: in every program that compiles, each β is the identity of at most one binder occurrence. So Ev1 never gives one β two cells in one activation, and every Bound reference has exactly one definition it can mean | Fresh (§2.1), Rs0, Q3, Dy5, G6 |
 | I21 | Readable texts: the text of every identifier in any Syntax value, including one inside a Label, is an identifier text by Rd6 | Rd6, Rs1, Dy6, G6, §20 |
+| I22 | Exhaustive matching: no program that compiles raises `no-match`, at compile time or at run time | EX1 ※, G2, G7, Ev6 |
 
 ---
 
@@ -706,10 +725,10 @@ A Node ID is not a program identity that survives across versions. Quotation, `r
 | template | Rd1 | Rs8 | holes only | T-Q | Ev7 | P5 | S3 |
 | unquote hole | Rd1 | Rs7/Rs8 | counted | T-Q | Q4 | H3 | — (values have no holes) |
 | splice hole | Rd1 | Rs7/Rs8; E-Q4 | counted | T-Q | Q5 | H4 | — (values have no holes) |
-| top-level splice | Rd1 | G3, Rs12 | — (evaluated after its prefix is initialised, G4) | T-G | G4–G6 at compile time; absent at run time | — (not a pattern) | — (removed before run time) |
+| top-level splice | Rd1 | G3, Rs12 | — (evaluated after its prefix is initialised, G4) | T-G; PURE (G3) | G4–G6 at compile time; absent at run time | — (not a pattern) | — (removed before run time) |
 | ref | Rd1 | Rs10 | ∅ | ※ | Ev9 | skeleton only (H2) | S3 |
 
-`=`, `+`, `-`, `*`, `deref`, `resolve` and `list` are applications and take the application row. Their particular behaviour is given in §9.
+`=`, `+`, `-`, `*`, `deref`, `resolve`, `list`, `trace`, and the higher-order functions of HO1 ※ (`map`, `map!`, `fold`, `fold!`, `for_each!`) are applications and take the application row. Their particular behaviour is given in §9 and Part II (T5).
 
 ---
 
@@ -720,7 +739,7 @@ A Node ID is not a program identity that survives across versions. Quotation, `r
 | Code | Meaning |
 |---|---|
 | E-L1 | text that cannot be read (Rd6) |
-| E-S1 | malformed structure |
+| E-S1 | malformed structure (including a stray Label, Rs9) |
 | E-B1 | last element of a body is not an expression |
 | E-N1 | unbound name |
 | E-N2 | duplicate name in one scope, or in two segments of one module |
@@ -730,7 +749,7 @@ A Node ID is not a program identity that survives across versions. Quotation, `r
 | E-N6 | bare `_` outside the pattern language |
 | E-R1 | `ref` not applied to exactly one identifier |
 | E-Q1 | hole outside a quotation, other than a top-level splice |
-| E-Q2 | nested quotation |
+| E-Q2 | nested quotation (Q7) |
 | E-Q3 | violation of WF-P3 |
 | E-Q4 | splice hole not an element of a Form |
 | E-P1 | violation of WF-P1 |
@@ -738,15 +757,16 @@ A Node ID is not a program identity that survives across versions. Quotation, `r
 | E-G1 | compile-time evaluation failed (G4) |
 | E-G2 | output element is not a well-formed `def` (G5) |
 | E-G3 | open output: a Bound identifier whose β is not in Γ (Rs13) |
-| E-G4 | a generated binder reuses a binding that already has a binder occurrence: a name made by `template`, or one evaluated fragment inserted twice (G6) |
-| E-T* | type and effect errors ※ |
+| E-G4 | a generated binder reuses a binding that already has a binder occurrence: an existing reference made by `template` used as a binder, or one evaluated fragment inserted twice (G6) |
+| E-G5 | top-level splice expression is not PURE (G3) |
+| E-T* | type and effect errors ※, including E-TE\* and E-TX\* of Part II |
 
 **Run-time errors:**
 
 | Name | Raised by |
 |---|---|
 | `uninitialized` | Ev3, including reads through `deref` |
-| `no-match` | Ev6 |
+| `no-match` | Ev6. Unreachable in programs that pass EX1 (I22); kept as a defensive stop |
 | `bad-env` | Dy1, Dy2 |
 | `unresolved` | Dy7, Dy8 |
 | `bad-sym` | `Sym` (§20) |
@@ -765,9 +785,10 @@ Every change must answer five questions:
 4. Which identity of §2.4 does it observe, if any? Does it keep the principle that each identity is observed by exactly one form?
 5. **Which complete program cannot be written in the current version, and does the change make it writable?** A change that cannot name such a program is not admitted. Being more precise, more general or more symmetric is not enough on its own.
 
-Version rule: a derived form is a minor version, a new kernel form is a middle version, and a change to the axioms is a major version that requires every corollary to be checked again. Before 1.0 all versions are numbered 0.x, so the rule fixes how much verification a change needs, not the number it gets.
+Version rule: a derived form is a minor version, a new kernel form is a middle version, and a change to the axioms is a major version that requires every corollary to be checked again. Before 1.0 all versions are numbered 0.x, so the rule fixes how much verification a change needs, not the number it gets. Before 1.0, compatibility with earlier versions is not required.
 
-Version 0.6:
+### Version 0.6
+
 - adds A10;
 - extends the type of unquote holes;
 - adds the top-level splice position;
@@ -775,7 +796,7 @@ Version 0.6:
 - keeps the meaning of every 0.5 program;
 - has been verified as a major version.
 
-**Erratum (G6, E-G4, I20).** The binder condition of G6 restores the single-origin property of §2.1. It is a correction, not a feature, so question 5 does not apply. It only narrows the set of legal 0.6 programs, and only for binders that come from generated output.
+**Erratum (G6, E-G4, I20).** The binder condition of G6 restores the single-origin property of §2.1. It is a correction, not a feature, so question 5 does not apply. It narrows the set of legal programs only for binders that come from generated output.
 
 **Erratum (Rd6, E-L1, §9.5, §8, `Sym`, I21).** These changes close gaps in 0.6. They add no feature, so question 5 does not apply.
 - **Rd6.** It fixes the reading of texts that 0.6 left unspecified. It rejects only texts that had no stated reading.
@@ -783,9 +804,30 @@ Version 0.6:
 - **The end of §8.** The observable-result paragraph restricts implementations, not programs.
 - **`Sym`.** The new condition narrows only the experimental interface of §20, so that every identifier in a Syntax value can be written in source (I21).
 
-No program used in the experiments changes meaning.
+### Version 0.7
 
-**0.6 is frozen.** Further changes are driven by implementation and by real programs, under question 5.
+- adds effects and trace records to the observable result, and constrains parallel evaluation to it (§8);
+- adds `trace` to the Prelude (§9.6);
+- fixes the compile-time effect condition of G3 as PURE, with E-G5, and stops expansion when a prefix has any static error (G2);
+- requires module initialisation to be PURE (EF3 ※); since 0.6 had no effects, this narrows no 0.6 program;
+- adds C32 and I22;
+- adds the effect clauses of the Type and Effect Specification (Part II);
+- adds no keyword and no kernel form, and fills no new matrix cell.
+
+**Narrowing.** 0.7 does not keep every 0.6 program legal. EX1 ※ rejects every match that cannot be shown exhaustive. Experiments 7, 13 and 28 have been restated accordingly. This follows A7: whether a match is exhaustive can be decided from the syntax and the types, so the error belongs at compile time. Compatibility with 0.6 is not a goal.
+
+**Question 5.** 0.6 cannot write a program that performs input or output. 0.7, together with Part II, can write one in which every effectful call is visible in the source, and whose effects can be served by a Test platform instead of a CLI platform.
+
+**Clarification erratum (0.7).** Driven by writing *A Tutorial on Due (0.7)*, these edits close wording gaps without changing any axiom, judgement or legal program, so question 5 does not apply:
+- **§5, §6.1, §16:** note empty `fn` parameter lists `[]` and align the Prelude list with HO1 ※.
+- **Rs9:** state explicitly that a stray `Label` outside parameter lists and quotation skeletons is E-S1 (matching §16).
+- **Q7:** state explicitly that nested quotation covers both the skeleton and hole expressions.
+- **Dy1:** state explicitly that the empty Form `Form()` is a valid empty environment.
+- **G5, E-G4:** clarify the 3-element `def` shape and the E-G4 diagnostic wording.
+- **§20:** make `Syntax.binding` total on `Syntax`, returning `None` outside Bound `Id`/`Label`.
+- **Part II (NM2, CP1″):** scope NM2 explicitly to function-typed `e`, and align CP1″'s notation with FT1/CP1.
+
+**Part I of 0.7 is frozen.** Part II is frozen only after it has been merged with the Type and Effect Specification. Further changes are driven by implementation and by real programs, under question 5.
 
 ---
 
@@ -887,7 +929,7 @@ Expected:
 
 **Experiment 7: scope and formation of pattern variables (Rs6, WF-P1, WF-P3)**
 
-Assume y is defined in no enclosing scope. Each row is compiled on its own.
+Assume y is defined in no enclosing scope. Each row is compiled on its own, as the first branch of a match over a Syntax scrutinee whose last branch is irrefutable and has the same type (EX1 ※).
 
 | Branch | Expected |
 |---|---|
@@ -916,7 +958,7 @@ Expected: `[fact 5]` is `120`.
 [def a7 [adder 7]]
 ```
 
-Expected: `[a5 1]` is `6` and `[a7 1]` is `8`. The notation for function types belongs to the type rules ※.
+Expected: `[a5 1]` is `6` and `[a7 1]` is `8`. Function types are written by FT1 ※.
 
 **Experiment 10: the two contexts of `_` (P1, H1, H3, Rs9)**
 
@@ -964,11 +1006,11 @@ Expected:
 - `[g1 [template [f 1]]]` is the Syntax `1`.
 - `[g1 [quote [f 1]]]` returns the original `[f 1]`.
 - `[g2 [quote [f 1]]]` and `[g2 [template [f 1]]]` are both the Syntax `1`.
-- If zz is undefined, `[case [template [zz [unquote a]]] a]` is E-N1 (compiled on its own).
+- If zz is undefined, `[case [template [zz [unquote a]]] a]` is E-N1 (compiled on its own, framed as in Experiment 7).
 
 **Experiment 13: coverage of WF-P2, and the legal alternative**
 
-Each of the first three rows is compiled on its own.
+Each row is compiled on its own, framed as in Experiment 7.
 
 | Branch | Expected |
 |---|---|
@@ -1181,12 +1223,23 @@ Each row is compiled on its own.
 
 **Experiment 28: compile-time failure (G4, E-G1)**
 
+Compiled on its own:
+
 ```
-[def pick [fn [n: Int] [List Syntax] [match n [case 0 [list]]]]]
-[splice [pick 1]]
+[def bad-gen [fn [] [List Syntax]
+  [list [template [def out [unquote [resolve [quote [zz 1]] [template +]]]]]]]]
+[splice [bad-gen]]
 ```
 
-Expected: E-G1 (`no-match` during compile-time evaluation).
+Expected: E-G1 (`unresolved` during compile-time evaluation).
+
+Compiled on its own:
+
+```
+[def pick [fn [n: Int] [List Syntax] [match n [case 0 [list]]]]]
+```
+
+Expected: E-TX1 ※. Int is not a closed type, and the match has no irrefutable branch.
 
 **Experiment 29: positions and hole types (E-Q1, E-Q4, T-Q, T-G)**
 
@@ -1345,12 +1398,13 @@ Expected: E-G1 (`bad-sym` during compile-time evaluation).
 - Assert I20: no β is the identity of two binder occurrences in the expanded module and the Prelude.
 - Round trip: for every Syntax value s built by evaluation whose identifiers are all Unbound or Keyword, assert `Read(Print(s)) ≡ s`, where Print is the implementation's printer. Bound identifiers are excluded by design, because Bound cannot be read (I3).
 - If G4 output from an earlier compilation is reused, assert that its k have been renumbered to fresh values (Note on G4).
+- For any parallel evaluation, assert that trace records are emitted in the order sequential evaluation would produce (§8).
 
 ---
 
 ## §20 Experimental interface (not part of the language proper)
 
-- `[Syntax.binding s]`: when s is an Id or a Label, returns `[Option BindingId]`.
+- `[Syntax.binding s] : Syntax → [Option BindingId]`: returns `Some(β)` when `s` is `Id⟨_, Bound β⟩` or `Label(⟨_, Bound β⟩)`, and `None` otherwise (including Unbound or Keyword identifiers and any non-Id, non-Label Syntax value).
 - `BindingId` is an opaque type. Its only operation is `=`.
 - `[Sym t]`: if reading the string t by Rd1–Rd6 yields exactly one Id, and that Id's text is t, the result is that Id. So `[Sym "ref"]` is a Keyword. In every other case, including any text that would be E-L1, evaluation stops with `bad-sym`. During G4 this becomes E-G1 (§17).
 
@@ -1372,7 +1426,8 @@ What this version provides is a foundation for hygiene, together with one checke
 - dynamic resolution takes an explicit environment, and only bindings the caller can name can enter it (C18);
 - output made by template keeps its bindings through insertion, even where the text is shadowed (C23);
 - output cannot capture a generator's activation or locals (C26, I17);
-- expansion is finite and never triggers further expansion (I18).
+- expansion is finite and never triggers further expansion (I18);
+- generation performs no effect (C32).
 
 **Design decision (activation and Syntax).** A Syntax value carries structural identity and binding identity, and never activation identity. A program that needs to tell activations apart uses `ref` (C16).
 
@@ -1388,9 +1443,122 @@ What this version provides is a foundation for hygiene, together with one checke
 1. **α-equivalence matching.**
 2. **Nested quotation**, including quotation inside the input of `resolve` (Dy8), and therefore the writing of generators that generate generators.
 3. **Modules and paths**, including how to reach a shadowed Prelude name by text (C9) and whether generation may cross module boundaries. Direction: the explicit environment of `resolve` is the seed of an import list, and module design should extend that model rather than invent a second one. Until this is decided, generation across modules is not supported.
+4. **Closed sum type declarations** (Part II, Note on EX1).
 
 **Standing constraint.** No decision on any of these problems may require run-time eval, or require Γ to be reflected as a value.
 
 **Excluded, not open.**
 - **Assignment.** It needs an axiom of its own, and it may not enter by way of `ref` (A9, I16).
 - **Generation in expression position, macros, AST transformation APIs, compile-time reflection.** Each of these would turn A10's single checked route into a general rewriting system. A proposal to reopen any of them must answer question 5 of §18 first.
+- **Effect polymorphism (v1).** Pure and effectful higher-order functions are separate Prelude names (HO1). Reopening it must answer question 5.
+
+---
+
+# Part II — Type and Effect Specification: effect clauses (draft for merge)
+
+> Status: these clauses are written to be merged into the Type and Effect Specification. Rule numbers, error codes (E-TE\*, E-TX\*) and hint codes (H-E\*) are provisional. Hints are never errors and affect no judgement.
+
+## T1 Function types
+
+| Rule | Content |
+|---|---|
+| FT1 | A function type is written `[-> T₁ … Tₙ R]` (PURE) or `[=> T₁ … Tₙ R]` (EFFECTFUL), n ≥ 0. Every function type carries its parameter types, its result type and its effect |
+| FT2 | An `fn` writes every parameter type and its result type (§5). It writes no effect. Its effect is given by EF1. A binder that holds it shows that effect in its text (NM1) |
+
+## T2 Effects
+
+| Rule | Content |
+|---|---|
+| EF1 | An expression is EFFECTFUL exactly when it contains, in a counted position, an application whose head has a `[=> …]` type. **Not counted:** the body of any `fn`, including the case where the expression itself is an `fn`, because evaluating an `fn` only builds a closure (Ev4); and the skeleton of any quotation. **Counted:** everything else, including `def`s in a body, `case` branches and hole expressions. An `fn` has type `[=> …]` if its body is EFFECTFUL, and `[-> …]` otherwise. Every expression that is not EFFECTFUL is PURE |
+| EF2 | **Call head.** The head of an application whose type is `[=> …]` must be an identifier whose text ends in `!`. Otherwise E-TE2 |
+| EF3 | **Module initialisation.** The expression of every `def` at the top level of a module must be PURE. This covers `def`s written in the source and `def`s inserted by G6. It is checked on every prefix by G2 and on the expanded module by G7. Otherwise E-TE3. `def`s in an `fn` body or a `case` branch are not affected; EF1 counts them toward the effect of their enclosing `fn` |
+
+*Note on EF1.* By NM1 and EF2, in a program that compiles, an application is EFFECTFUL exactly when its head is an identifier ending in `!`. So EF1 is a syntactic scan, and effects need no fixed-point analysis, even under mutual recursion: every function's effect is already declared by its name. Effects are part of the interface, and EF1 only checks that the body agrees with it.
+
+*Note on EF3.* G4 evaluates every top-level `def` of the prefix, once for each top-level splice. Without EF3, an effectful initialiser would run at compile time, possibly several times, and then again at run time. G2 stops compilation at any static error in the prefix, so G4 never runs on a prefix that violates EF3. Together they make every compile-time activation PURE, which is what C32 and the Note on G4 rely on. EF3 does not prevent defining effectful functions at module level. `[def main! [fn [] Int [emit! 1]]]` is legal, because its expression is an `fn` and so is PURE by EF1. Effects enter a program only when the Platform calls an effectful function such as `main!` (Platform specification).
+
+## T3 Naming
+
+| Rule | Content |
+|---|---|
+| NM1 | Let a binder have a function type: a `def` name, the identifier in a parameter label, a pattern variable, or a constructor field ※. Its text ends in `!` exactly when that type is `[=> …]`. A binder whose type is not a function type must not end in `!`. Any violation is E-TE1 |
+| NM2 | When `e` has a function type, a `def` whose name ends in `!` gives its binder a `[=> …]` type, and `e` is checked against that type under CP1. If `e` has a `[-> …]` type, the compiler may report H-E1. (If `e` does not have a function type, NM1 reports E-TE1) |
+
+Data obtained from an effectful call takes no `!`. In `[def data [read! path]]`, `data` stays as written.
+
+## T4 Pure-to-Effectful Compatibility
+
+| Rule | Content |
+|---|---|
+| CP1 | **Slots.** Where a slot expects `[=> T₁ … Tₙ R]`, a value of type `[-> T₁ … Tₙ R]` is accepted, and the slot keeps the effectful type. The slots are: (a) an argument for a parameter; (b) the result of an `fn` checked against R; (c) the value of a `def` whose name ends in `!` |
+| CP1′ | **Tail positions.** A slot's expected type passes into tail positions. If the expression in a slot is a `match`, the last expression of each branch body stands in that same slot, recursively. Outside a slot, the branches of a `match` must have exactly the same type. No merging is done |
+| CP1″ | **List elements.** In `[list e…]`, if every element has type `[-> T₁ … Tₙ R]` or `[=> T₁ … Tₙ R]` and at least one is effectful, the element type is `[=> T₁ … Tₙ R]`. This is the only rule that merges types |
+| CP2 | The converse is never accepted. CP1 does not apply beneath a type constructor: `[List [-> A B]]` is not accepted for `[List [=> A B]]`, and the parameter and result types inside a function type must match exactly. Converting such a type must be written explicitly (compare T-Q) |
+| CP3 | A call through a `[=> …]` type is EFFECTFUL, whatever function value it carries (EF1). A pure function accepted by CP1 does not become effectful. Only the call site is treated as effectful |
+
+*Note.* CP1 is a compatibility rule at the slots it names, not a subtyping relation. CP1′ moves a slot to the tail positions without creating a new slot, and CP2 keeps the rule from spreading into subtyping. A `match` outside a slot needs no merge rule: if its branches mixed `[->]` and `[=>]`, its value would appear in a position where no `[=> …]` type is expected—for example, as a call head (rejected by EF2) or as the value of a `def` without `!` (rejected by NM1).
+
+## T5 Higher-order functions (v1)
+
+| Rule | Content |
+|---|---|
+| HO1 | `map : [-> [-> A B] [List A] [List B]]` and `map! : [=> [=> A B] [List A] [List B]]`. `fold : [-> [-> S A S] S [List A] S]` and `fold! : [=> [=> S A S] S [List A] S]`. `for_each! : [=> [=> A Unit] [List A] Unit]` has the effectful form only. `Unit` ※. The v1 Prelude adds no other `!` variants |
+| HO2 | All of them apply their function argument to the elements from left to right, and the result keeps the input order. `map!`, `fold!` and `for_each!` complete each call before starting the next, along the token chain ※ |
+| HO3 | An implementation may evaluate `map` in parallel, provided the observable result is that of §8. This is an instance of §8, not an additional permission |
+| HO4 | If the argument given to `map!` or `fold!` has a `[-> …]` type before CP1 is applied, the compiler may report H-E2, suggesting the pure variant. It may not reject the program or rewrite it. Suppressing hints is a tool option, not part of the language |
+
+*Note on HO3.* §8 already lets any PURE computation, `fold` included, be evaluated by any means that preserves the observable result. In general, the result of `fold` depends on the order in which its function is applied. So §8 admits a parallel `fold` only when the implementation can show the result is the same: the same value, the same first error, and the same trace records in the same order.
+
+## T6 Exhaustiveness
+
+| Rule | Content |
+|---|---|
+| EX1 | Every `match` must be exhaustive. A match is exhaustive when (a) some branch has an irrefutable pattern (a bare `_` or a variable), or (b) the scrutinee has a closed type and the branches cover every constructor, checked recursively for constructor arguments. The closed types are Bool (`true`/`false`), Option, Result and closed sum types ※. Int, String, Syntax, BindingId, Ref and function types are not closed, so they require (a). Quotation patterns never count toward coverage. Otherwise E-TX1 |
+| EX2 | A branch is unreachable when it follows an irrefutable branch, when it repeats an earlier literal pattern, or when every constructor it covers is already covered by earlier branches. An unreachable branch is E-TX2. This follows the principle behind WF-P2: a program that can never do what it appears to do is not accepted |
+
+*Note.* The declaration syntax for closed sum types is not fixed in this version (open problem 4). It must first be stress-tested against nested sum types, Option combined with Result, named constructors, constructors with arguments, nested matches and recursive data. Whether it becomes a kernel form or a form derived from `def` must answer §18. A full ML-style pattern system is not a goal.
+
+## T7 Effect Requirements
+
+| Rule | Content |
+|---|---|
+| ER1 | The Effect Requirements of an expanded module M′ are the effect primitives whose β occurs in M′. The definition is deliberately syntactic and conservative: unreachable code also counts. `trace` is not an effect primitive (§9.6) |
+
+*Note.* Platform Implementations and Capability Grants are outside this specification. The conditions Requirements ⊆ Implementations and Requirements ⊆ Grants are checked by the Platform specification. Under EF3, module initialisation performs no effect, so every effect a program performs happens inside a call made by the Platform.
+
+## T8 Errors and hints
+
+| Code | Meaning |
+|---|---|
+| E-TE1 | naming violation (NM1) |
+| E-TE2 | effectful call whose head is not an identifier ending in `!` (EF2) |
+| E-TE3 | top-level module `def` whose expression is not PURE (EF3) |
+| E-TX1 | match not exhaustive (EX1) |
+| E-TX2 | unreachable branch (EX2) |
+| H-E1 | a `def` ending in `!` holds a PURE function (NM2) |
+| H-E2 | `map!` or `fold!` given a PURE function; the pure variant is suggested (HO4) |
+
+## T9 Acceptance experiments
+
+Assume a Test-platform primitive `emit! : [=> Int Int]`, which records its argument and returns it. Each row is compiled on its own.
+
+| No. | Source | Expected |
+|---|---|---|
+| TE1 | `[def bad [fn [n: Int] Int [emit! n]]]` | E-TE1 |
+| TE1′ | `[def ok! [fn [n: Int] Int [emit! n]]]` | legal |
+| TE2 | `[def run! [fn [] Int [def v [emit! 1]] v]]` | legal; v is data, and a local `def` is not affected by EF3 |
+| TE2′ | `[def run2! [fn [] Int [def v! [emit! 1]] v!]]` | E-TE1 |
+| TE3 | `[def get [fn [] [=> Int Int] emit!]]` `[def use! [fn [] Int [[get] 1]]]` | E-TE2 |
+| TE3′ | `[def get [fn [] [=> Int Int] emit!]]` `[def use2! [fn [] Int [def e! [get]] [e! 1]]]` | legal; get is PURE, since it returns `emit!` without calling it |
+| TE4 | `[def apply! [fn [f!: [=> Int Int] n: Int] Int [f! n]]]` `[def inc [fn [n: Int] Int [+ n 1]]]` `[def r! [fn [] Int [apply! inc 1]]]` | legal (CP1); calling r! yields `2` |
+| TE4′ | `[def apply [fn [f: [-> Int Int] n: Int] Int [f n]]]` `[def r2 [apply emit! 1]]` | type error (CP2) |
+| TE5 | `[def t [fn [b: Bool] Int [match b [case true 1]]]]` | E-TX1 |
+| TE5′ | `[def t2 [fn [b: Bool] Int [match b [case true 1] [case false 0] [case _ 2]]]]` | E-TX2 |
+| TE6 | `[def tr [map [fn [n: Int] Int [trace n]] [list 1 2 3]]]` | legal; trace records 1, 2, 3 in that order, even if evaluated in parallel (§8, HO3) |
+| TE7 | `[splice [list [template [def z [unquote [emit! 1]]]]]]` | E-G5 |
+| TE8 | `[def x [emit! 1]]` | E-TE3 |
+| TE8′ | `[def main! [fn [] Int [emit! 1]]]` | legal; the expression is an `fn`, so it is PURE (EF1) |
+| TE9 | `[def x [emit! 1]]` `[def none [fn [] [List Syntax] [list]]]` `[splice [none]]` | E-TE3, reported by G2. G4 is not performed, so `emit!` never runs at compile time |
+| TE10 | `[splice [list [quote [def y [emit! 1]]]]]` | E-TE3, reported by G7. The generator is PURE, since a quote skeleton is not counted, but the inserted `def` is not |
+| TE11 | `[def inc [fn [n: Int] Int [+ n 1]]]` `[def pick [fn [b: Bool] [=> Int Int] [match b [case true emit!] [case false inc]]]]` | legal (CP1 slot (b), CP1′); pick is PURE |
+| TE11′ | `[def inc [fn [n: Int] Int [+ n 1]]]` `[def pick2 [fn [b: Bool] [-> Int Int] [match b [case true emit!] [case false inc]]]]` | type error (CP2) |
