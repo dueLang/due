@@ -1561,4 +1561,191 @@ Assume a Test-platform primitive `emit! : [=> Int Int]`, which records its argum
 | TE9 | `[def x [emit! 1]]` `[def none [fn [] [List Syntax] [list]]]` `[splice [none]]` | E-TE3, reported by G2. G4 is not performed, so `emit!` never runs at compile time |
 | TE10 | `[splice [list [quote [def y [emit! 1]]]]]` | E-TE3, reported by G7. The generator is PURE, since a quote skeleton is not counted, but the inserted `def` is not |
 | TE11 | `[def inc [fn [n: Int] Int [+ n 1]]]` `[def pick [fn [b: Bool] [=> Int Int] [match b [case true emit!] [case false inc]]]]` | legal (CP1 slot (b), CP1′); pick is PURE |
+
+# Part III — Tool Specification (`due`)
+
+> Status: this part specifies the command-line tool `due`. It is not part of the language: Parts I and II alone determine what a program means. Rule numbers (CL\*), error codes (E-CL\*), hint codes (H-C\*) and exit codes are provisional. ※ marks a point defined by Part I, Part II or the Platform specification.
+
+## D1 Scope and principles
+
+| Rule | Content |
+|---|---|
+| CL1 | **No option changes a judgement.** No command or option changes any of these: whether the program is accepted, any static error, the value, the first run-time error, the effect sequence, the run-time trace records (§8 ※) or the compile-time trace diagnostics (CL8). Options only choose the output format, which hints are shown, parallelism, the Platform, the grants and where output goes. The choice of Platform never affects S1–S5. It only affects the checks of D6 and what happens at run time |
+| CL2 | **Same diagnostics.** `check`, `expand`, `reqs`, `build`, `run` and `test` run the same static pipeline (D3). They report the same static errors and stop at the same point (G2 ※). `expand`, `reqs` and `build` produce no result for a module that has a static error |
+| CL3 | **No compile-time platform.** No command or option gives a compile-time activation access to effects (C32, EF3 ※). No option relaxes or turns off EF2, EF3, NM1, EX1, EX2 or any other rule of Part I or Part II |
+
+## D2 Invocation
+
+```
+due <command> [options] <file> [-- <args>…]
+due explain <code>
+due version
+due help [<command>]
+```
+
+- `<file>` names the module. Version 0.7 covers a single module (§0 ※). How other modules are located is open (OP-T3, §22 problem 3 ※).
+- Everything after `--` is passed unchanged to the Platform as program arguments. Only `run` and `test` accept `--`. The Platform specification ※ defines what the arguments mean.
+- Options may appear in any order before `<file>`. If an option is repeated, the last one wins, except `--grant`, which accumulates.
+- Each of the following is E-CL1 (exit 64): an unknown command, an unknown option, an invalid option value, an option the command does not accept, a `--platform` name the tool does not know, or `build` without `--out`.
+
+## D3 Static pipeline
+
+Every command except `explain`, `version` and `help` starts with these stages, in this order:
+
+| Stage | Content | Source |
+|---|---|---|
+| S1 parse | read and parse `<file>` | §4, §5 ※ |
+| S2 prefix | for each top-level splice in source order, check its prefix Pᵢ. **Stop at the first prefix that has a static error** | G2, EF3 ※ |
+| S3 splice | check that eᵢ is PURE, build the compile-time activation, evaluate eᵢ, check the output and insert it | G3–G6 ※ |
+| S4 module | check the expanded module M′ | G7, Rs13, T1–T6 ※ |
+| S5 requirements | compute the Effect Requirements of M′ | ER1 ※ |
+
+S2 and S3 alternate splice by splice, as G1 ※ requires.
+
+| Rule | Content |
+|---|---|
+| CL10 | **Errors in S3** are static errors (exit 1): E-G5 (G3), E-G1 (G4, which carries the name of the run-time error, §17 ※), E-G2 (G5) and E-G4 (G6). They are reported at the position of the splice. As a quality requirement, E-G1 should also give the position where the run-time error arose (§13 ※) |
+| CL11 | When a stage stops, no later stage runs. All diagnostics found within the failing stage are reported (CL7) |
+
+## D4 Commands
+
+| Command | Runs | Result |
+|---|---|---|
+| `check` | S1–S5 | diagnostics only; exit 0 if accepted |
+| `expand` | S1–S5 | prints M′ (CL12) |
+| `reqs` | S1–S5 | prints the Effect Requirements (CL13) |
+| `build` | S1–S5, then generates the artefact | writes the artefact to `--out` (CL14) |
+| `run` | the `build` steps without writing an artefact, then the Platform checks (D6), then module initialisation, then the entry point | program output, trace records, exit code (D9) |
+| `test` | like `run`, on the Test platform | the observable result, compared with any expectation given (D7) |
+| `explain <code>` | none | the rule text and an example for that code. An unknown code is E-CL1 |
+| `version` | none | the tool version and the language version (§18 ※) |
+| `help` | none | usage text |
+
+| Rule | Content |
+|---|---|
+| CL12 | **`expand` output.** M′ is printed in surface syntax, one top-level form per entry, in module order, to stdout or to `--out`. Identifiers introduced by splices are printed with their binding identity where needed to tell them apart. The printed form is for reading: it need not be re-parseable, and its appearance is not normative. `--format=json` gives a structured form that includes BindingIds ※ |
+| CL13 | **`reqs` output.** One effect primitive per line, each listed once, sorted by code-point order of the text (no normalisation, Rd6 ※). Unreachable code counts too (ER1 ※). An empty set prints nothing and exits 0. `--format=json` prints one JSON array of the names |
+| CL14 | **Artefact.** `build` requires `--out`. The tool never picks an output path itself. The artefact records the language version and the Effect Requirements of M′. Its contents depend only on the source and the language version; no option other than `--out` changes it. The artefact format is defined by the Platform specification ※ |
+
+## D5 Options
+
+| Option | Commands | Meaning |
+|---|---|---|
+| `--format=text\|json` | all except `help` | format of diagnostics (CL7) and of the results of `expand` and `reqs`. It does not affect the `test` result (CL20). Default `text` |
+| `--hints=on\|off` | `check`, `expand`, `reqs`, `build`, `run`, `test` | show or hide H-\* hints (CL5). Default `on` |
+| `--jobs <n>` | `check`, `expand`, `reqs`, `build`, `run`, `test` | parallelism limit, n ≥ 1 (CL6). Default chosen by the implementation |
+| `--out <path>` | `build` (required), `expand` | output destination |
+| `--diag-out <path>` | all | send diagnostics, including compile-time trace diagnostics, to a file instead of stderr |
+| `--trace-out <path>` | `run`, `test` | send run-time trace records to a file instead of stderr (CL8) |
+| `--platform <name>` | `run` | choose the Platform. The default is given by the Platform specification ※ |
+| `--grant <cap>` | `run`, `test` | grant one capability; may be repeated (D6) |
+| `--expect <path>` | `test` | expected observable result (D7) |
+
+| Rule | Content |
+|---|---|
+| CL5 | **Hints.** `--hints` controls only whether H-\* hints are shown (HO4 ※). Hints never affect the exit code and never stop a stage. `--hints` does not hide compile-time trace diagnostics |
+| CL6 | **Parallelism.** Under `--jobs <n>` the implementation may evaluate in parallel, at compile time and at run time, but only within §8 ※. For every n the output is the same: the order of trace records and compile-time trace diagnostics, the effect sequence and the first error (HO3 ※) |
+
+## D6 Platform checks and grants
+
+| Rule | Content |
+|---|---|
+| CL4 | **Grants before effects.** Before module initialisation, `run` and `test` check, in this order: (1) the module defines the entry point the Platform requires (`main!` ※), otherwise E-CL3; (2) Requirements ⊆ Implementations of the chosen Platform, otherwise E-CL4; (3) Requirements ⊆ Grants, otherwise E-CL5. If a check fails, no run-time trace record is emitted, no effect is performed and nothing is written to stdout. Exit 3 |
+| CL15 | **Deny by default.** Nothing is granted unless named with `--grant`. There is no wildcard and no option that grants everything. `test` follows the same rule: the Test platform gets no implicit grants |
+| CL16 | **Capability names (v1).** A capability is named by an effect primitive, as in `--grant 'emit!'`, so every line printed by `due reqs` can be passed to `--grant` as it is. A name that is not a capability of the chosen Platform is E-CL6 (exit 64). This check is part of argument processing and runs before S1. A misspelt grant is therefore reported even when the program has static errors (CL24), and can never turn into a silently missing grant. *Forward compatibility:* if the Platform specification later defines capability groups, a group name will stand for a fixed set of primitives, and check (3) of CL4 becomes "Requirements ⊆ the union of the granted sets". Primitive names stay valid |
+| CL17 | **Unused grants.** Granting a capability that is not in the Requirements is allowed and has no effect. The tool may report H-C1 |
+| CL18 | **Order at run time.** Once CL4 succeeds, module initialisation runs (PURE by EF3 ※), and then the Platform calls the entry point. A run-time error in either is reported as the first error under §8 ※ (exit 2) |
+
+*Note on CL16.* Some shells treat `!` specially, which is why the examples quote capability names. Quoting is a shell matter; the tool sees the same name either way.
+
+## D7 `test`
+
+| Rule | Content |
+|---|---|
+| CL19 | **Observable result.** `test` performs D6 on the Test platform ※ and records: the run-time trace records from module initialisation and from the entry-point call; the effect sequence (each effectful primitive call, with its arguments and result, in order); the value of the entry point, if the module defines one; and the first run-time error, if any. Compile-time trace diagnostics (CL8) are not part of it. A module without `main!` is allowed under `test`: only initialisation runs, and the value is absent. For this command only, check (1) of CL4 is skipped |
+| CL20 | **Without `--expect`.** The observable result is printed on stdout as one JSON object, whatever `--format` says (`--format` governs only diagnostics). Exit 0, or 2 if the result contains a run-time error. On refusal (CL4, exit 3), nothing is printed on stdout. The printed object can be saved and used as an expectation file |
+| CL21 | **With `--expect`.** The expectation file is read in the input step (CL24). If it is missing or unreadable, the error is E-CL2 (exit 66). If it is not a valid expectation object, the error is E-CL9 (exit 65). The observable result is compared exactly with the file, field by field, in the order `value`, `effects`, `trace`, `error`. Any difference is reported as diagnostic E-CL7, naming the first differing field, and exits 4. A run-time error that the expectation also contains counts as a match: exit 0. A refusal by CL4 exits 3 and is not compared |
+
+**Expectation file.** A JSON object with exactly the fields `value`, `effects`, `trace` and `error`:
+- `value` is `null` when the value is absent;
+- `error` is `null` when there is no run-time error;
+- `effects` and `trace` are arrays, possibly empty.
+
+There are no wildcards: comparison is always exact. Values are encoded as in §9 ※ and the Test platform specification ※.
+
+## D8 Diagnostics and output streams
+
+| Rule | Content |
+|---|---|
+| CL7 | **Diagnostic format.** Every diagnostic carries a code (E-\*, H-\*; none for a trace diagnostic), a severity (`error`, `hint` or `trace`), the rule it comes from, a stage (S1–S5, `platform`, `run`, `test`) and a source position (file, line, column, end). Only the code, the rule, the stage and the position are normative. Message text is not. Diagnostics are ordered by position, then by code. Compile-time trace diagnostics keep their evaluation order (§8 ※) among themselves |
+| CL8 | **Two kinds of trace.** *Run-time* trace records (§9.6 ※), produced during module initialisation and the entry-point call, go to stderr or to `--trace-out`. They never mix with the program's own output, which the Platform writes to stdout ※. The destination does not change the records or their order. *Compile-time* trace records, produced in S3 (§8 ※, last paragraph), are compiler diagnostics. They have severity `trace` and stage S3, and carry the position of the `trace` application and of the splice. They go with the other diagnostics (stderr or `--diag-out`), never to `--trace-out`, and never into the `test` result |
+| CL22 | **Streams.** stdout carries the command's result (M′, the Requirements, the `test` result, program output). stderr carries diagnostics and run-time trace records, unless they are redirected. In `text` format, every stderr line starts with `error`, `hint` or `trace`. In `json` format, every stderr line is one JSON object whose `kind` is `diagnostic` (with a `severity`) or `trace` (a run-time record) |
+
+Text format, for illustration (not normative):
+
+```
+m.due:3:1: error E-TE3 [EF3] (S2): top-level def `x` is not PURE
+m.due:1:40: trace (S3) [splice at m.due:2:1]: 7
+trace: 1
+```
+
+## D9 Exit codes
+
+| Rule | Content |
+|---|---|
+| CL9 | **0** success; **1** static error (S1–S5); **2** run-time error (the first error under §8 ※); **3** refused before any effect or run-time trace (CL4); **4** test mismatch (CL21); **64** usage error (E-CL1, E-CL6); **65** malformed expectation file (E-CL9); **66** input file missing or unreadable (E-CL2); **70** internal error of the tool (E-CL8) |
+| CL23 | When `main!` completes under `run`, the Platform specification ※ maps its result to the exit code. It may use 0, but none of the other codes reserved in CL9 |
+| CL24 | When more than one code could apply, the earliest step wins: usage (including E-CL6), then input (`<file>`, the `--expect` file), then static, then the platform checks, then run time, then the test comparison. E-CL8 may arise at any step |
+
+*Note on CL23.* This is a deliberate trade-off. Under `due run`, a program cannot use exit 1 for an ordinary failure of its own. That is acceptable because `due run` is a development runner. Running a stored artefact directly is not in v1 (D11), and its exit-code mapping belongs to the Platform specification.
+
+## D10 Errors and hints
+
+| Code | Meaning | Exit |
+|---|---|---|
+| E-CL1 | unknown command or option, invalid value, option not accepted by the command, unknown `--platform`, `build` without `--out`, unknown code in `explain` | 64 |
+| E-CL2 | `<file>` or the `--expect` file is missing or unreadable | 66 |
+| E-CL3 | the entry point the Platform requires is missing (CL4 check 1) | 3 |
+| E-CL4 | a Requirement is not implemented by the Platform (CL4 check 2) | 3 |
+| E-CL5 | a Requirement is not granted (CL4 check 3) | 3 |
+| E-CL6 | `--grant` names no capability of the chosen Platform | 64 |
+| E-CL7 | the `test` result differs from the expectation | 4 |
+| E-CL8 | internal error of the tool; never a judgement about the program | 70 |
+| E-CL9 | the expectation file is not a valid expectation object | 65 |
+| H-C1 | a granted capability is not required (CL17) | — |
+
+## D11 Acceptance experiments
+
+TE numbers refer to Part II T9, where `emit!` is the Test-platform effect primitive. Each row is run on its own. Every row that uses `run` passes `--platform test`.
+
+| No. | Command | Expected |
+|---|---|---|
+| CT1 | `due check` on TE9 | exit 1, E-TE3 at stage S2; `emit!` never runs |
+| CT2 | `due expand` on TE10 | exit 1, E-TE3 at stage S4; no M′ printed (CL2) |
+| CT3 | `due run --platform test` on TE8′, no `--grant` | exit 3, E-CL5; effect sequence empty, no trace, stdout empty (CL4) |
+| CT4 | `due run --platform test --grant 'emit!'` on TE8′ | passes CL4; effect sequence `emit!(1)`; exit code given by the Platform (CL23) |
+| CT5 | `due test --jobs 1` and `--jobs 8` on TE6 | identical results; trace 1, 2, 3 (CL6) |
+| CT6 | `due check --hints=off` and `--hints=on` on `[def inc [fn [n: Int] Int [+ n 1]]]` `[def r! [fn [] [List Int] [map! inc [list 1 2]]]]` | both exit 0; H-E2 shown only with `on` (CL5) |
+| CT7 | `due reqs` on TE8′ | prints `emit!`, exit 0 |
+| CT8 | `due reqs` on `[def f! [fn [] Int [emit! 1]]]`, where `f!` is never called | prints `emit!` (ER1, conservative) |
+| CT9 | `due run --platform test --grant 'emti!'` on TE8′ | exit 64, E-CL6; S1 does not run (CL16, CL24) |
+| CT10 | `due check --format=text` and `--format=json` on TE5 | same code E-TX1, rule, stage and position (CL7) |
+| CT11 | `due test` on TE6, then `due test --expect` with that output | exit 0 (CL20, CL21) |
+| CT12 | as CT11, with `trace` changed to `[1, 3, 2]` in the expectation | exit 4, E-CL7, first differing field `trace` |
+| CT13 | `due test` on TE6, with and without `--trace-out t.txt` | same records in the same order (CL8) |
+| CT14 | `due check --allow-toplevel-effects` on TE8 | exit 64, E-CL1; the option does not exist (CL3) |
+| CT15 | `due build` on TE8′ without `--out` | exit 64, E-CL1 (CL14) |
+| CT16 | `due test --trace-out t.txt` on `[def g [fn [] [List Syntax] [list [template [def c [unquote [trace 7]]]]]]]` `[splice [g]]` | exit 0; one trace diagnostic `7` at stage S3 among the diagnostics; t.txt empty; `trace` in the result is `[]` (CL8, CL19) |
+| CT17 | `due test --expect missing.json` on TE6, where the file does not exist | exit 66, E-CL2; S1 does not run (CL24) |
+| CT18 | `due test --expect bad.json` on TE6, where the file is `{"value": null}` | exit 65, E-CL9 (fields missing) |
+| CT19 | `due check --jobs 4` on TE6 | exit 0; `--jobs` is accepted by `check` (D5) |
 | TE11′ | `[def inc [fn [n: Int] Int [+ n 1]]]` `[def pick2 [fn [b: Bool] [-> Int Int] [match b [case true emit!] [case false inc]]]]` | type error (CP2) |
+
+## D12 Open problems
+
+| No. | Problem |
+|---|---|
+| OP-T1 | *Decided for v1* (CL16: one capability per effect primitive). Still open: capability groups, to be defined with the Platform specification under the forward-compatibility clause of CL16 |
+| OP-T2 | A REPL that agrees with G2 and G4 |
+| OP-T3 | How modules other than the root are located (§22 problem 3 ※) |
+| OP-T4 | How `main!`'s result and the program arguments map to the exit code (CL23, Platform ※) |
