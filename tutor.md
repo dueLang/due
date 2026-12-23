@@ -60,8 +60,8 @@ The next program prints Fahrenheit temperatures and their Celsius equivalents.
 [def print-table!
  [fn [fahr: Int upper: Int step: Int => Unit]
   [[fahr upper >]
-   [true -> unit]
-   [false ->
+   [true ~> unit]
+   [false ~>
     [fahr print-row!]
     [[fahr step +] upper step print-table!]]
    match]]]
@@ -298,16 +298,16 @@ All decisions are made with `match`.
 [def describe
  [fn [n: Int -> String]
   [n
-   [0 -> "none"]
-   [1 -> "one"]
-   [_ -> "many"]
+   [0 ~> "none"]
+   [1 ~> "one"]
+   [_ ~> "many"]
    match]]]
 
 ; [1 describe] is "one"
 ; [9 describe] is "many"
 ```
 
-The value to be examined comes first, then the branches, then the word `match`. The branches are tried from top to bottom. The pattern `_` matches anything.
+The value to be examined comes first, then the branches, then the word `match`. A branch uses `~>`; the arrows `->` and `=>` are reserved for function types. The branches are tried from top to bottom. The pattern `_` matches anything.
 
 ### 5.2 Conditions
 
@@ -317,8 +317,8 @@ A condition is a match on a `Bool`.
 [def larger
  [fn [a: Int b: Int -> Int]
   [[a b >]
-   [true -> a]
-   [false -> b]
+   [true ~> a]
+   [false ~> b]
    match]]]
 ```
 
@@ -333,9 +333,9 @@ A branch that can never be reached is also an error:
 ```due
 ; wrong: the last branch is unreachable
 [flag
- [true -> 1]
- [false -> 0]
- [_ -> 2]
+ [true ~> 1]
+ [false ~> 0]
+ [_ ~> 2]
  match]
 ```
 
@@ -355,8 +355,8 @@ Where one test guards another, use `match`:
 [def quotient-exceeds-one?
  [fn [a: Int b: Int -> Bool]
   [b
-   [0 -> false]
-   [_ -> [a b / 1 >]]
+   [0 ~> false]
+   [_ ~> [a b / 1 >]]
    match]]]
 ```
 
@@ -410,8 +410,8 @@ A type may instead list alternatives, each introduced by a constructor.
 [def area
  [fn [s: Shape -> Float]
   [s
-   [[r circle] -> [r r *. 3.14159 *.]]
-   [[w h rect] -> [w h *.]]
+   [[r circle] ~> [r r *. 3.14159 *.]]
+   [[w h rect] ~> [w h *.]]
    match]]]
 
 ; [[2.0 3.0 rect] area] is 6.0
@@ -435,8 +435,8 @@ Due has no null. A value that may be missing has the type `Option`, which is bui
 [def safe-div
  [fn [a: Int b: Int -> [Int Option]]
   [b
-   [0 -> none]
-   [_ -> [a b / some]]
+   [0 ~> none]
+   [_ ~> [a b / some]]
    match]]]
 ```
 
@@ -446,8 +446,8 @@ The caller must consider both cases:
 [def div-or-zero
  [fn [a: Int b: Int -> Int]
   [[a b safe-div]
-   [none -> 0]
-   [[q some] -> q]
+   [none ~> 0]
+   [[q some] ~> q]
    match]]]
 
 ; [7 2 div-or-zero] is 3
@@ -462,8 +462,8 @@ The caller must consider both cases:
 [def check-age
  [fn [n: Int -> [Int String Result]]
   [[n 0 <]
-   [true -> ["negative age" err]]
-   [false -> [n ok]]
+   [true ~> ["negative age" err]]
+   [false ~> [n ok]]
    match]]]
 ```
 
@@ -480,8 +480,8 @@ A type may depend on other types. A capital letter stands for any type.
 [def tree-sum
  [fn [t: [Int Tree] -> Int]
   [t
-   [leaf -> 0]
-   [[l v r node] -> [[l tree-sum] v + [r tree-sum] +]]
+   [leaf ~> 0]
+   [[l v r node] ~> [[l tree-sum] v + [r tree-sum] +]]
    match]]]
 
 [def small-tree
@@ -518,8 +518,8 @@ A list is either `nil` or a first element joined to a remainder.
 [def first-or
  [fn [xs: [A List] other: A -> A]
   [xs
-   [nil -> other]
-   [[h _ cons] -> h]
+   [nil ~> other]
+   [[h _ cons] ~> h]
    match]]]
 
 ; [[2 3 5 list] 0 first-or] is 2
@@ -654,8 +654,8 @@ For other repetition, a function calls itself.
 [def sum-slow
  [fn [n: Int -> Int]
   [n
-   [0 -> 0]
-   [_ -> [n [n 1 - sum-slow] +]]
+   [0 ~> 0]
+   [_ ~> [n [n 1 - sum-slow] +]]
    match]]]
 ```
 
@@ -671,8 +671,8 @@ The remedy is to carry the partial answer along.
   [def go
    [fn [i: Int acc: Int -> Int]
     [[i n >]
-     [true -> acc]
-     [false -> [[i 1 +] [acc i +] go]]
+     [true ~> acc]
+     [false ~> [[i 1 +] [acc i +] go]]
      match]]]
   [1 0 go]]]
 
@@ -700,8 +700,8 @@ The same method serves for loops that read or print.
 [def echo!
  [fn [=> Unit]
   [[read-line!]
-   ["quit" -> unit]
-   [line ->
+   ["quit" ~> unit]
+   [line ~>
     [line print!]
     ["\n" print!]
     [echo!]]
@@ -933,8 +933,8 @@ The notation that builds code also takes it apart.
 [def is-sum?
  [fn [e: Expr -> Bool]
   [e
-   [[quote [[_ unquote] [_ unquote] +]] -> true]
-   [_ -> false]
+   [[quote [[_ unquote] [_ unquote] +]] ~> true]
+   [_ ~> false]
    match]]]
 
 ; [[quote [1 2 +]] is-sum?] is true
@@ -954,28 +954,28 @@ The following functions remove additions of zero and multiplications by one, at 
  [fn [a: Expr b: Expr -> Expr]
   [def whole [quote [[a unquote] [b unquote] +]]]
   [whole
-   [[quote [[e unquote] 0 +]] -> e]
-   [[quote [0 [e unquote] +]] -> e]
-   [_ -> whole]
+   [[quote [[e unquote] 0 +]] ~> e]
+   [[quote [0 [e unquote] +]] ~> e]
+   [_ ~> whole]
    match]]]
 
 [def simplify-product
  [fn [a: Expr b: Expr -> Expr]
   [def whole [quote [[a unquote] [b unquote] *]]]
   [whole
-   [[quote [[e unquote] 1 *]] -> e]
-   [[quote [1 [e unquote] *]] -> e]
-   [_ -> whole]
+   [[quote [[e unquote] 1 *]] ~> e]
+   [[quote [1 [e unquote] *]] ~> e]
+   [_ ~> whole]
    match]]]
 
 [def simplify
  [fn [code: Expr -> Expr]
   [code
-   [[quote [[a unquote] [b unquote] +]] ->
+   [[quote [[a unquote] [b unquote] +]] ~>
     [[a simplify] [b simplify] simplify-sum]]
-   [[quote [[a unquote] [b unquote] *]] ->
+   [[quote [[a unquote] [b unquote] *]] ~>
     [[a simplify] [b simplify] simplify-product]]
-   [_ -> code]
+   [_ ~> code]
    match]]]
 
 [def main!
@@ -1008,9 +1008,9 @@ Third, the simplifier does not replace a product with zero by zero. The other op
 [def modernize
  [fn [code: Expr -> Expr]
   [code
-   [[quote [[args splice] old-name]] ->
+   [[quote [[args splice] old-name]] ~>
     [quote [[args splice] new-name]]]
-   [_ -> code]
+   [_ ~> code]
    match]]]
 
 ; [[quote [1 2 old-name]] modernize expr->string]
@@ -1112,12 +1112,12 @@ How an import path leads to a file is decided by the implementation.
 |---|---|---|
 | `[+ 1 2]` | operator first | `[1 2 +]` |
 | `[result]` for a value | attempts a call | `result` |
-| `[n 1 <= [true -> ...] ... match]` | target is not one expression | `[[n 1 <=] [true -> ...] ... match]` |
+| `[n 1 <= [true ~> ...] ... match]` | target is not one expression | `[[n 1 <=] [true ~> ...] ... match]` |
 | `[a b + list]` | elements are not separate | `[[a b +] list]` |
 | `[xs double map]` | calls `double` | `[xs [fn double] map]` |
 | `[5 [3 make-adder]]` | nothing is called | name the function, then call it |
 | `[1 2.0 +]` | mixed types | `[[1 int->float] 2.0 +.]` |
-| `[def line! [read-line!]]` | a string is not a function | `[def line [read-line!]]` |
+| `[def line! [read-line!]]` | the result is a `String`, not an effectful function | `[def line [read-line!]]` |
 | `[xs [fn print!] map]` | effect in a pure position | `[xs [fn print!] each!]` |
 | `[]` | not permitted | `nil` or `dict-empty` |
 | `if`, `while`, `for`, `return` | not in the language | `match`; recursion; the last expression |
@@ -1173,8 +1173,8 @@ How an import path leads to a file is decided by the implementation.
    [def maximum
     [fn [xs: [Int List] -> [Int Option]]
      [xs
-      [nil -> none]
-      [[h t cons] -> [t h [fn larger] fold some]]
+      [nil ~> none]
+      [[h t cons] ~> [t h [fn larger] fold some]]
       match]]]
    ```
 
@@ -1184,8 +1184,8 @@ How an import path leads to a file is decided by the implementation.
    [def count-down!
     [fn [n: Int => Unit]
      [[n 1 <]
-      [true -> unit]
-      [false ->
+      [true ~> unit]
+      [false ~>
        [n int->string print!]
        ["\n" print!]
        [n 1 - count-down!]]
@@ -1199,7 +1199,7 @@ How an import path leads to a file is decided by the implementation.
 7. Add a branch to `simplify` before the last, and a function to serve it:
 
    ```due
-   [[quote [[a unquote] [b unquote] -]] ->
+   [[quote [[a unquote] [b unquote] -]] ~>
     [[a simplify] [b simplify] simplify-difference]]
    ```
 
@@ -1207,8 +1207,8 @@ How an import path leads to a file is decided by the implementation.
    [def simplify-difference
     [fn [a: Expr b: Expr -> Expr]
      [b
-      [[quote 0] -> a]
-      [_ -> [quote [[a unquote] [b unquote] -]]]
+      [[quote 0] ~> a]
+      [_ ~> [quote [[a unquote] [b unquote] -]]]
       match]]]
    ```
 
@@ -1218,7 +1218,7 @@ How an import path leads to a file is decided by the implementation.
 
 ## Appendix D. A Note on `=>`
 
-A function whose body is pure may still be declared with `=>`. Its name must then end in `!`, and every call to it is treated as effectful.
+A function whose body is pure may still be declared with `=>` (Spec 7.5). Its name must then end in `!`, and every call to it is treated as effectful.
 
 ```due
 [def ignore!
