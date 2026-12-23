@@ -1,6 +1,4 @@
-# The Due Programming Language
-
-**Core Specification, Version 0.9**
+# The Due Programming Language -- Version 0.9
 
 ## 0. Introduction
 
@@ -50,9 +48,9 @@ Full-width brackets, semicolons, colons, quotes and spaces outside strings and c
 |---|---|---|
 | Declaration | `import` `export` `type` `def` `fn` `quote` | first in a list |
 | Action | `match` `list` `dict` `unquote` `splice` | last in a list |
-| Marker | `->` `=>` `_` | as the grammar requires |
+| Marker | `->` `=>` `~>` `_` | as the grammar requires |
 
-A reserved word in any other position is a static error, except as data within `quote`.
+A reserved word in any other position is a static error, except where Section 12.1 permits it as data within `quote`.
 
 ### 1.3 Atoms
 
@@ -63,23 +61,27 @@ A reserved word in any other position is a static error, except as data within `
 | EffectSym | name followed by `!` | `print!` |
 | TypeSym | capitalized name of two or more characters | `Int` `Option` |
 | TypeVar | one capital letter | `A` `T` |
-| Label | name followed by `:` | `x:` `action!:` |
+| ParamLabel | function parameter label | `x:` `action!:` |
+| FieldLabel | record field label | `x:` |
 | FieldSym | name preceded by `:` | `:x` |
 
 ```text
-name      ::= lower (letter | digit | "-" | ">" | "=" | "?")*
-operator  ::= ("+" | "-" | "*" | "/" | "%" | "=" | "<" | ">" | "!" | ".")+
-ValueSym  ::= name | operator
-EffectSym ::= name "!"
-TypeSym   ::= upper (letter | digit)+
-TypeVar   ::= upper
-Label     ::= name "!"? ":"
-FieldSym  ::= ":" name
-Int       ::= "-"? digit+
-Float     ::= "-"? digit+ "." digit+ (("e" | "E") ("+" | "-")? digit+)?
+name       ::= lower (letter | digit | "-" | ">" | "=" | "?")*
+operator   ::= ("+" | "-" | "*" | "/" | "%" | "=" | "<" | ">" | "!" | ".")+
+ValueSym   ::= name | operator
+EffectSym  ::= name "!"
+TypeSym    ::= upper (letter | digit)+
+TypeVar    ::= upper
+ParamLabel ::= name "!"? ":"
+FieldLabel ::= name ":"
+FieldSym   ::= ":" name
+Int        ::= "-"? digit+
+Float      ::= "-"? digit+ "." digit+ (("e" | "E") ("+" | "-")? digit+)?
 ```
 
-Reserved words, `true`, `false` and `unit` may not be used as names. An operator may not end in `!`. A Label containing `!` may be used only for a function parameter.
+Reserved words, `true`, `false` and `unit` may not be used as names. An operator may not end in `!`. The markers `->`, `=>` and `~>` are not operators.
+
+A word such as `x:` is a ParamLabel in a function signature and a FieldLabel in a record. A parameter label ends in `!` only when it names an effectful function; a field label never contains `!`.
 
 `-5` is a literal. A `-` standing alone is subtraction.
 
@@ -299,15 +301,15 @@ These appear only at the top level of a module. Importing or exporting a type in
 
 ```text
 [target
- [pattern1 -> body1 ... bodyN]
- [pattern2 -> body1 ... bodyN]
+ [pattern1 ~> body1 ... bodyN]
+ [pattern2 ~> body1 ... bodyN]
  match]
 ```
 
 ```due
 [opt
- [none -> 0]
- [[v some] -> v]
+ [none ~> 0]
+ [[v some] ~> v]
  match]
 ```
 
@@ -331,7 +333,7 @@ The rules are these.
 - Branches are tried from top to bottom, and only the selected branch is evaluated.
 - Branches must be exhaustive and none may be redundant. Code patterns do not count towards exhaustiveness.
 - All branches must have the same type.
-- A branch is always written with `->`. Its effects belong to the enclosing function.
+- A branch is always written with `~>`. Its effects belong to the enclosing function.
 
 ### 5.2 `list` and `dict`
 
@@ -410,7 +412,15 @@ Nested types must be bracketed. Dictionary keys must be `Int`, `Bool` or `String
 
 Every expression has a type and an effect. The effect is either *pure* or *effectful*.
 
-An application is effectful if any argument is effectful or if any function it calls is. An `fn` expression is itself pure; the effect of its body is recorded in the function's type.
+A call is effectful if the type of the function called has `=>`. An expression is effectful if evaluating it may execute an effectful call. Effects therefore propagate from every subexpression that may be evaluated:
+
+- the arguments of an application, and the calls it makes;
+- the items of a sequence;
+- the elements of a list or dictionary, and the fields of a record;
+- the target of a `match` and the bodies of all its branches, although only one branch is evaluated;
+- the expressions in the `unquote` and `splice` holes of a `quote`, but not its other contents.
+
+An `fn` expression is itself pure; the effect of its body is recorded in the function's type.
 
 ### 7.3 Checking
 
@@ -442,7 +452,7 @@ Undetermined type variables in a pure definition may be generalized. In an effec
   ["\n" print!]]]
 ```
 
-If the body of a function is effectful, its signature must use `=>`.
+If the body of a function is effectful, its signature must use `=>`. A function whose body is pure may also be declared with `=>`; its type is then effectful, and calls to it are treated as such.
 
 A binding whose type is a `=>` function must have a name ending in `!`. No other binding may have such a name. The rule applies to definitions, parameters and pattern variables.
 
@@ -508,8 +518,8 @@ Self-recursion:
 [def factorial-from
  [fn [n: Int acc: Int -> Int]
   [[n 1 <=]
-   [true -> acc]
-   [false -> [[n 1 -] [n acc *] factorial-from]]
+   [true ~> acc]
+   [false ~> [[n 1 -] [n acc *] factorial-from]]
    match]]]
 
 [def factorial
@@ -523,15 +533,15 @@ Mutual recursion, for non-negative `n`:
 [def even?
  [fn [n: Int -> Bool]
   [n
-   [0 -> true]
-   [_ -> [n 1 - odd?]]
+   [0 ~> true]
+   [_ ~> [n 1 - odd?]]
    match]]]
 
 [def odd?
  [fn [n: Int -> Bool]
   [n
-   [0 -> false]
-   [_ -> [n 1 - even?]]
+   [0 ~> false]
+   [_ ~> [n 1 - even?]]
    match]]]
 ```
 
@@ -541,8 +551,11 @@ An effectful loop:
 [def echo!
  [fn [=> Unit]
   [[read-line!]
-   ["quit" -> unit]
-   [line -> [line print!] ["\n" print!] [echo!]]
+   ["quit" ~> unit]
+   [line ~>
+    [line print!]
+    ["\n" print!]
+    [echo!]]
    match]]]
 ```
 
@@ -742,9 +755,9 @@ The notation that constructs code also matches it.
 [def simplify
  [fn [e: Expr -> Expr]
   [e
-   [[quote [[a unquote] 0 +]] -> a]
-   [[quote [[a unquote] 1 *]] -> a]
-   [_ -> e]
+   [[quote [[a unquote] 0 +]] ~> a]
+   [[quote [[a unquote] 1 *]] ~> a]
+   [_ ~> e]
    match]]]
 ```
 
@@ -815,8 +828,8 @@ A compiler may fold constants and perform similar optimizations, but may not cha
 [def safe-div
  [fn [a: Int b: Int -> [Int Option]]
   [b
-   [0 -> none]
-   [_ -> [a b / some]]
+   [0 ~> none]
+   [_ ~> [a b / some]]
    match]]]
 
 [def process-numbers
@@ -842,8 +855,8 @@ A compiler may fold constants and perform similar optimizations, but may not cha
 [def show-quotient!
  [fn [a: Int b: Int => Unit]
   [[a b safe-div]
-   [none -> ["undefined" print-line!]]
-   [[q some] -> [q int->string print-line!]]
+   [none ~> ["undefined" print-line!]]
+   [[q some] ~> [q int->string print-line!]]
    match]]]
 
 [def origin [x: 0.0 y: 0.0 Point]]
@@ -934,7 +947,7 @@ Quote     ::= [ quote Code ]
 Match     ::= [ Expr Branch+ match ]
 List      ::= [ Expr+ list ]
 Dict      ::= [ (Expr Expr)+ dict ]
-Record    ::= [ (Label Expr)+ TypeSym ]
+Record    ::= [ (FieldLabel Expr)+ TypeSym ]
 Apply     ::= [ (Expr | Operator)* Operator ]
 Operator  ::= ValueSym | EffectSym | FieldSym
 
@@ -943,19 +956,22 @@ Expr      ::= Literal | ValueSym
             | Fn | Quote
             | Match | List | Dict | Record | Apply
 Sequence  ::= (Def | Expr)* Expr
-Branch    ::= [ Pattern -> Sequence ]
+Branch    ::= [ Pattern BranchArrow Sequence ]
 
 ; Names and types
 Name      ::= ValueSym | EffectSym | TypeSym
 Binder    ::= ValueSym | EffectSym
 TypeHead  ::= TypeSym | [ TypeVar+ TypeSym ]
-TypeBody  ::= [ (Label Type)+ ] | [ Variant+ ]
+TypeBody  ::= [ (FieldLabel Type)+ ] | [ Variant+ ]
 Variant   ::= ValueSym | [ Type+ ValueSym ]
 Type      ::= TypeSym | TypeVar
             | [ Type+ TypeSym ]
-            | [ Type* Arrow Type ]
-Arrow     ::= -> | =>
-Signature ::= [ (Label Type)* Arrow Type ]
+            | [ Type* FunctionArrow Type ]
+Signature ::= [ (ParamLabel Type)* FunctionArrow Type ]
+
+; Arrows
+FunctionArrow ::= -> | =>
+BranchArrow   ::= ~>
 
 ; Code and patterns
 Code      ::= Atom
@@ -963,7 +979,7 @@ Code      ::= Atom
             | [ (Code | [ Expr splice ])+ ]
 Pattern   ::= Literal | _ | Binder
             | [ Pattern+ ValueSym ]
-            | [ (Label Pattern)+ TypeSym ]
+            | [ (FieldLabel Pattern)+ TypeSym ]
             | [ quote CodePat ]
 CodePat   ::= Atom
             | [ Hole unquote ]
