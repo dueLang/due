@@ -1,0 +1,81 @@
+[import res "std/result"]
+
+[type Point [x: Float y: Float]]
+
+[def distance-sq
+ [fn [p1: Point p2: Point -> Float]
+  [def dx [p1 :x p2 :x -.]]
+  [def dy [p1 :y p2 :y -.]]
+  [[dx dx *.] [dy dy *.] +.]]]
+
+[def check-positive
+ [fn [n: Int -> [Int String Result]]
+  [[n 0 >]
+   [true ~> [n ok]]
+   [false ~> ["not positive" err]]
+   match]]]
+
+[def halve
+ [fn [n: Int -> [Int String Result]]
+  [[n 2 %]
+   [0 ~> [n 2 / ok]]
+   [_ ~> ["not even" err]]
+   match]]]
+
+[def quarter
+ [fn [n: Int -> [Int String Result]]
+  [n check-positive
+   [fn halve] res:and-then
+   [fn halve] res:and-then]]]
+
+[def process-numbers
+ [fn [xs: [Int List] -> Int]
+  [xs
+   [fn [x: Int -> Int] [x 2 *]] map
+   [fn [x: Int -> Bool] [x 5 >]] filter
+   0 [fn +] fold]]]
+
+[def double-ast
+ [fn [e: Expr -> Expr]
+  [quote [[e unquote] [e unquote] +]]]]
+
+[def print-line!
+ [fn [text: String => Unit]
+  [text print!]
+  ["\n" print!]]]
+
+[def greet!
+ [fn [name: String => Unit]
+  ["Hello, " name str-concat print-line!]]]
+
+[def show-quarter!
+ [fn [n: Int => Unit]
+  [[n quarter]
+   [[q ok] ~> [q int->string print-line!]]
+   [[why err] ~> [why print-line!]]
+   match]]]
+
+[def show-entry!
+ [fn [entry: [String Int Pair] => Unit]
+  [entry :first ": " str-concat
+   entry :second int->string str-concat
+   print-line!]]]
+
+[def origin [x: 0.0 y: 0.0 Point]]
+[def corner [x: 3.0 y: 4.0 Point]]
+[def raised [corner y: 5.0 update]]
+[def total [[1 2 3 4 list] process-numbers]]
+[def stock ["pear" 3 "apple" 5 dict]]
+[def my-code [[quote [10 20 *]] double-ast]]
+
+[def main!
+ [fn [=> Unit]
+  [["Ken" "Dennis" list] [fn greet!] each!]
+  [origin corner distance-sq float->string print-line!]
+  [origin raised distance-sq float->string print-line!]
+  [total int->string print-line!]
+  [12 show-quarter!]
+  [6 show-quarter!]
+  [stock dict->list [fn show-entry!] each!]
+  [stock dict->list [fn :second] map 0 [fn +] fold int->string print-line!]
+  [my-code expr->string print-line!]]]

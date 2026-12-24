@@ -1,0 +1,36 @@
+[export [and-then and-then! map-some with-default to-result]]
+
+[def and-then
+ [fn [o: [T Option] next: [T -> [U Option]] -> [U Option]]
+  [o
+   [none ~> none]
+   [[v some] ~> [v next]]
+   match]]]
+
+[def and-then!
+ [fn [o: [T Option] next!: [T => [U Option]] => [U Option]]
+  [o
+   [none ~> none]
+   [[v some] ~> [v next!]]
+   match]]]
+
+[def map-some
+ [fn [o: [T Option] f: [T -> U] -> [U Option]]
+  [o
+   [none ~> none]
+   [[v some] ~> [v f some]]
+   match]]]
+
+[def with-default
+ [fn [o: [T Option] default: T -> T]
+  [o
+   [none ~> default]
+   [[v some] ~> v]
+   match]]]
+
+[def to-result
+ [fn [o: [T Option] error: E -> [T E Result]]
+  [o
+   [none ~> [error err]]
+   [[v some] ~> [v ok]]
+   match]]]

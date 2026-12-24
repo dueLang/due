@@ -1,0 +1,30 @@
+[export [and-then and-then! map-ok map-err]]
+
+[def and-then
+ [fn [r: [T E Result] next: [T -> [U E Result]] -> [U E Result]]
+  [r
+   [[v ok] ~> [v next]]
+   [[e err] ~> [e err]]
+   match]]]
+
+[def and-then!
+ [fn [r: [T E Result] next!: [T => [U E Result]] => [U E Result]]
+  [r
+   [[v ok] ~> [v next!]]
+   [[e err] ~> [e err]]
+   match]]]
+
+[def map-ok
+ [fn [r: [T E Result] f: [T -> U] -> [U E Result]]
+  [r
+   [[v ok] ~> [v f ok]]
+   [[e err] ~> [e err]]
+   match]]]
+
+[def map-err
+ [fn [r: [T E Result] f: [E -> F] -> [T F Result]]
+  [r
+   [[v ok] ~> [v ok]]
+   [[e err] ~> [e f err]]
+   match]]]
+
