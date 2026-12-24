@@ -1562,4 +1562,3 @@ A function may be accompanied by others that state what it expects and what it p
 `quotient-requires` says what the caller must see to. `quotient-ensures` receives the arguments and the result, and says what must be true of them. A third function, whose name ends in `-decreases`, may give a measure by which recursion is shown to end.
 
 A separate tool, the verifier, may attempt to prove that the promises are kept and that no trap can occur (Spec B). A compiler need not provide it, and the program means the same without it. Even then the contracts are useful: they can be read, and they can be called in tests.
-
