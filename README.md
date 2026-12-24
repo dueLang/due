@@ -12,6 +12,16 @@ Due is a statically typed, postfix language that compiles to C11. The compiler i
 
 This adds 2 and 3, then multiplies by 4. The result is 20.
 
+## One language, three readers
+
+Due is designed for people, language models, and compilers together. The same constraints serve all three.
+
+- **People** should find it easy to read and write. Flat postfix sequences avoid deep nesting, symbols are few, and nesting is used where it makes structure clearer.
+- **Language models** should be able to learn it from one specification. Regular syntax, explicit effects, and static checks leave less to guess and expose many mistakes early.
+- **Compilers** should find it easy to analyze. A uniform tree, static types, immutable values, and marked effects provide a simple basis for checking, optimization, and verification.
+
+The guiding rule is **one mechanism, one notation**. A feature should earn its place by making programs clearer, not merely shorter.
+
 ## Quick start
 
 You need:
@@ -93,11 +103,15 @@ gcc -std=c11 -ffp-contract=off -o main main.c
 
 Due takes structural ideas from Lisp and computational ideas from Forth. It does not aim to reproduce either language.
 
-Its aim is to keep the language small while making computation explicit, composition simple, and program structure predictable.
+It aims to be flexible, efficient, clear, and expressive while keeping the language small. Computation is explicit, composition is simple, and program structure is predictable.
 
 The programmer describes relationships and operations. The compiler checks their meaning and organizes their execution.
 
-Due is intended to be readable by people and machines alike.
+### Direction
+
+- Automatic resource reclamation without no GC
+- Memory safety without manual memory management
+- Automatic proof of program properties
 
 ## Development
 
