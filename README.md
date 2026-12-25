@@ -36,8 +36,8 @@ go build -o due .
 ./due run examples/demo.due
 ```
 
-New to Due? Start with the [tutorial](tutor.md).
-For the full definition, see the [language specification](spec.md).
+New to Due? Start with the [tutorial](docs/tutor.md).
+For the full definition, see the [language specification](docs/spec.md).
 
 ## Idea
 
@@ -109,7 +109,7 @@ The programmer describes relationships and operations. The compiler checks their
 
 ### Direction
 
-- Automatic resource reclamation without no GC
+- Deterministic memory reclamation with no tracing garbage collector
 - Memory safety without manual memory management
 - Automatic proof of program properties
 
